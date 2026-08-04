@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
+import { basePath, withBasePath } from "@/lib/basePath";
 import "./globals.css";
 
 /*
@@ -22,6 +23,59 @@ const notoSansJP = localFont({
 export const metadata: Metadata = {
   title: "En Root ─ 議員エディション",
   description: "地方議員のための活動管理・AI秘書アプリ",
+  applicationName: "En Root",
+  /*
+   * PWAマニフェストへの参照。app/manifest.ts がビルド時に
+   * /manifest.webmanifest として出力される。ここもmanifestの中身と同様、
+   * basePathは自動付与されないためwithBasePath()を通す。
+   */
+  manifest: withBasePath("/manifest.webmanifest"),
+  /*
+   * iOS Safariはマニフェストのicons/nameをホーム画面追加時に参照しないため、
+   * apple-touch-icon と apple-mobile-web-app-* を別途出す必要がある
+   * （Androidはマニフェストだけで足りる）。
+   */
+  appleWebApp: {
+    capable: true,
+    title: "En Root",
+    /*
+     * black-translucentにするとコンテンツがステータスバーの下まで回り込む。
+     * このアプリはh-dvh固定シェル＋内側スクロール構成でsafe-areaを考慮していないため、
+     * ヘッダーがステータスバーに隠れる。既存レイアウトを壊さないdefaultにする。
+     */
+    statusBarStyle: "default",
+  },
+  other: {
+    /*
+     * appleWebApp.capable:true から Next.js 16 が出すのは新名称の
+     * <meta name="mobile-web-app-capable"> だけで、旧名称は出力されない
+     * （実ビルドのheadで確認済み）。iOS Safariがマニフェストのdisplay:standaloneを
+     * 見るようになったのは16.4以降で、それ以前はこの旧metaがスタンドアロン起動の
+     * 条件だった。旧端末を使う議員が「ホーム画面から開いたのにSafariのタブで開く」
+     * 状態になるのを避けるため、旧名称も明示的に出す。
+     */
+    "apple-mobile-web-app-capable": "yes",
+  },
+  /*
+   * basePathが有効なとき（gh-pagesビルド）だけfaviconを明示宣言する。
+   *
+   * Next.jsのresolve-metadata.js内 isFavicon() が
+   *   icon.url === '/favicon.ico' || icon.url.startsWith('/favicon.ico?')
+   * というリテラル一致で判定しているため、basePathが付くと app/favicon.ico の
+   * ファイル規約がfaviconとして認識されず、<link rel="icon"> が1本も出なくなる。
+   * 一方 basePathなしの通常ビルドでは規約側のlink（ハッシュ付き）が正しく出るので、
+   * ここで足すと同じファイルへのlinkが二重に並んでしまう。
+   * よって「壊れている側だけ補う」条件付き宣言にしている。
+   */
+  icons: {
+    icon: [
+      ...(basePath ? [{ url: withBasePath("/favicon.ico"), sizes: "any", type: "image/x-icon" }] : []),
+      { url: withBasePath("/icons/icon-192.png"), sizes: "192x192", type: "image/png" },
+      { url: withBasePath("/icons/icon-512.png"), sizes: "512x512", type: "image/png" },
+      { url: withBasePath("/icons/icon.svg"), type: "image/svg+xml" },
+    ],
+    apple: [{ url: withBasePath("/icons/apple-touch-icon.png"), sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {
