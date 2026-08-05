@@ -119,6 +119,24 @@ for (const width of mobileWidths) {
 }
 console.log(`  1024px未満(${mobileWidths.join("/")}px): 検査完了`);
 
+// --- オンボーディングはPC幅でもナビを出さない ---------------------------
+{
+  const context = await newContext(1440);
+  const page = await context.newPage();
+  /*
+   * onboardingComplete:true の初期値を消してから開く。完了済みの状態だと
+   * (tabs)側へ弾かれる可能性があり、オンボーディング画面自体を検査できない。
+   */
+  await page.addInitScript(() => window.localStorage.removeItem("enroot-app-storage"));
+  await page.goto(`${origin}/onboarding/`, { waitUntil: "networkidle" });
+
+  if (await page.locator(sidebarSel).isVisible()) {
+    fail("1440px /onboarding: サイドバーが表示されている（初期設定中は各機能への導線を出さない）");
+  }
+  console.log("  1440px /onboarding: 検査完了");
+  await context.close();
+}
+
 // --- 1024px以上: サイドバー表示・下部タブ非表示・本文全幅 -----------------
 for (const width of desktopWidths) {
   const context = await newContext(width);
@@ -195,6 +213,51 @@ for (const width of desktopWidths) {
   }
 
   console.log(`  ${width}px: 検査完了`);
+  await context.close();
+}
+
+// --- 印刷時はサイドバーもシェルの幅制限も消えること -----------------------
+{
+  const context = await newContext(1280);
+  const page = await context.newPage();
+  // 経費報告書はPC幅から印刷される画面。report-print-area を持つ代表として使う。
+  await page.goto(`${origin}/expense/report/`, { waitUntil: "networkidle" });
+  await page.emulateMedia({ media: "print" });
+
+  const printed = await page.evaluate(() => {
+    const style = (sel) => {
+      const el = document.querySelector(sel);
+      return el ? getComputedStyle(el) : null;
+    };
+    const side = style('[data-testid="side-nav"]');
+    const content = style(".app-shell-content");
+    const frame = style(".app-frame");
+    return {
+      sideDisplay: side ? side.display : "(要素なし)",
+      contentMaxWidth: content ? content.maxWidth : null,
+      contentOverflow: content ? content.overflow : null,
+      frameMaxWidth: frame ? frame.maxWidth : null,
+      hasPrintArea: !!document.querySelector(".report-print-area"),
+    };
+  });
+
+  if (printed.sideDisplay !== "none") {
+    fail(`印刷時にサイドバーが残っている（display: ${printed.sideDisplay}）。紙の左端にナビ帯が載る`);
+  }
+  if (printed.contentMaxWidth !== "none") {
+    fail(`印刷時に本文コンテナの max-width が ${printed.contentMaxWidth} で残っている`);
+  }
+  if (printed.contentOverflow !== "visible") {
+    fail(`印刷時に本文コンテナの overflow が ${printed.contentOverflow} のまま（1ページ目で切れる）`);
+  }
+  if (printed.frameMaxWidth !== "none") {
+    fail(`印刷時に app-frame の max-width が ${printed.frameMaxWidth} で残っている`);
+  }
+  if (!printed.hasPrintArea) {
+    fail("経費報告書に report-print-area が無い（検査対象の前提が崩れている）");
+  }
+
+  console.log("  印刷(1280px /expense/report): 検査完了");
   await context.close();
 }
 

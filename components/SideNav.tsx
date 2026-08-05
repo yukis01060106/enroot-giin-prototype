@@ -14,17 +14,23 @@ import { navItems, isCurrentPath } from "@/components/navItems";
  * オンボーディング画面だけは出さない。まだアプリを使い始めていない段階で
  * 各機能への導線が見えていると、初期設定を飛ばして迷子になるため
  * （TabsLayoutが未完了時に/onboardingへ送り返す設計と揃える）。
+ *
+ * no-print を付けているのは、経費報告書・インボイスの印刷がPC幅から実行され、
+ * 付けないと紙の左端に240pxのナビ帯が載って本文がその分狭くなるため。
+ * 画面上のヘッダーやボタンを印刷から外している既存の扱いに揃える。
  */
 export function SideNav() {
   const pathname = usePathname();
 
-  if (pathname === "/onboarding") return null;
+  // trailingSlash:true のため pathname は "/onboarding/" で返る。素の === だと
+  // 一致せず、初期設定中もサイドバーが出てしまう（isCurrentPathで吸収する）。
+  if (isCurrentPath(pathname, "/onboarding")) return null;
 
   return (
     <nav
       data-testid="side-nav"
       aria-label="メインメニュー"
-      className="hidden w-60 shrink-0 flex-col gap-1 bg-white p-3 shadow-[3px_0_16px_rgba(21,101,192,0.12)] lg:flex"
+      className="no-print hidden w-60 shrink-0 flex-col gap-1 bg-white p-3 shadow-[3px_0_16px_rgba(21,101,192,0.12)] lg:flex"
     >
       <p className="mb-2 px-3 pt-3 text-lg font-bold text-primary-blue">En Root</p>
 
