@@ -1,0 +1,49 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { navItems, isCurrentPath } from "@/components/navItems";
+
+/**
+ * PC幅（1024px以上）の左固定サイドバー。BottomNavと同じ4項目・同じ選択判定・
+ * 同じ配色（選択中はbrand-green）で、幅によってどちらか一方だけが出る。
+ *
+ * 1024px未満では常に非表示。スマホ・タブレット縦では従来どおり下部タブが
+ * ナビを担い、この幅での見た目は1pxも変えない（verify:narrowで担保）。
+ *
+ * オンボーディング画面だけは出さない。まだアプリを使い始めていない段階で
+ * 各機能への導線が見えていると、初期設定を飛ばして迷子になるため
+ * （TabsLayoutが未完了時に/onboardingへ送り返す設計と揃える）。
+ */
+export function SideNav() {
+  const pathname = usePathname();
+
+  if (pathname === "/onboarding") return null;
+
+  return (
+    <nav
+      data-testid="side-nav"
+      aria-label="メインメニュー"
+      className="hidden w-60 shrink-0 flex-col gap-1 bg-white p-3 shadow-[3px_0_16px_rgba(21,101,192,0.12)] lg:flex"
+    >
+      <p className="mb-2 px-3 pt-3 text-lg font-bold text-primary-blue">En Root</p>
+
+      {navItems.map(({ href, icon: Icon, label }) => {
+        const selected = isCurrentPath(pathname, href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={selected ? "page" : undefined}
+            className={`flex h-tap-target items-center gap-3 rounded-input px-3 transition-colors ${
+              selected ? "bg-brand-green/12 font-bold text-brand-green" : "text-text-secondary hover:bg-neutral-gray"
+            }`}
+          >
+            <Icon size={22} className={selected ? "text-brand-green" : "text-text-secondary"} />
+            <span className="text-base">{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

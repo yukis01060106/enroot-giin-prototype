@@ -48,6 +48,14 @@
   /* スマホ幅のシェル上限。Flutter版のmaxContentWidthと同値で、
      この値より広い画面での挙動は下の app-shell-width で段階的に広げる。 */
   --raw-max-content-width: 480px;
+  /* シェル幅の段階。app-shell-width と sheet-width が同じ値を辿るよう
+     ここに置く（片方だけ直す事故を防ぐ。詳細は app-shell-width のコメント）。 */
+  --raw-shell-width-sm: 640px;
+  --raw-shell-width-md: 768px;
+  --raw-shell-width-lg: 896px;
+  /* PC幅（1024px以上）で左に出るサイドバーの幅。SideNavのw-60と一致させること。
+     ボトムシートがサイドバーに被らないよう、シート側もこの値だけ左に寄せる。 */
+  --raw-sidebar-width: 240px;
 }
 
 @theme inline {
@@ -89,26 +97,68 @@
 /*
  * アプリシェルの横幅。スマホ専用だった480px固定を、画面幅に応じて段階的に広げる。
  *
- * シェル（app/layout.tsx）とボトムシート（components/ui/BottomSheet.tsx）は
- * どちらもmx-autoで中央寄せされ、常に同じ幅で重なっていなければならない。
- * 2箇所にレスポンシブなクラス列を書くと片方だけ直す事故が起きるため、
- * 幅の段階はここに一本化する。
- *
  * 480px以下（＝スマートフォン実機の大半）では従来と1pxも変わらないことが要件なので、
  * 最初のブレークポイントは640pxから。481〜639pxの範囲も480pxのまま据え置く。
- * 上限896pxは、リスト1行が長くなりすぎて視線移動が辛くなる手前の値として決めた。
+ *
+ * 1024px以上はレイアウトの前提そのものが変わる。左にサイドバー（SideNav）が出て
+ * ナビが下部タブから移り、本文はサイドバーの右側をいっぱいに使う。よってここでは
+ * 幅の上限を外す。中央寄せ用のautoマージンは1023px以下でのみ意味を持つ。
+ *
+ * シェルとボトムシートは1023px以下では重なって見えるため、幅の段階が食い違うと
+ * すぐ破綻する。段階の値は :root の --raw-shell-width-* に置き、シート側の
+ * sheet-width と共有している（片方だけ直す事故を防ぐため）。
+ *
+ * メディアクエリを screen 限定にしているのは content-prose 等と同じ理由。
+ * 印刷時もページ幅がブレークポイントを超えて一致してしまい、報告書
+ * （.report-print-area）が本文幅で頭打ちになる。印刷では幅制限を一切かけない。
  */
 @utility app-shell-width {
+  @media screen {
+    margin-inline: auto;
+    max-width: var(--raw-max-content-width);
+  }
+  @media screen and (width >= 40rem) {
+    max-width: var(--raw-shell-width-sm);
+  }
+  @media screen and (width >= 48rem) {
+    max-width: var(--raw-shell-width-md);
+  }
+  @media screen and (width >= 64rem) {
+    max-width: none;
+  }
+}
+
+/*
+ * ボトムシート（components/ui/BottomSheet.tsx）の横幅。
+ *
+ * 1023px以下はシェルと完全に同じ段階を辿る。画面下から せり上がるシートが
+ * シェルより広い/狭いと、境目がずれて別のアプリのように見えるため。
+ *
+ * 1024px以上ではシェルだけが全幅に変わるので、ここから挙動が分かれる。
+ * シートはサイドバー幅ぶん左に寄せた上で896pxで頭打ちにする。
+ *   ・左に寄せないと fixed inset-x-0 のままサイドバーの上に被る
+ *   ・シートの中身は選択肢リストや入力フォームで、content-form と同じ理由で
+ *     広げても得がない（1600px幅の「メモを入力」欄は操作しづらいだけ）
+ */
+@utility sheet-width {
+  /*
+   * 中央寄せのautoマージンもここで持つ。Tailwindのmx-autoと併用すると
+   * 1024px以上のmargin-inline-startがどちらに解決されるかがCSSの出力順に
+   * 依存してしまい、「サイドバーに被る/被らない」がビルドのたびに変わりうる。
+   */
+  margin-inline: auto;
   max-width: var(--raw-max-content-width);
 
   @media (width >= 40rem) {
-    max-width: 640px;
+    max-width: var(--raw-shell-width-sm);
   }
   @media (width >= 48rem) {
-    max-width: 768px;
+    max-width: var(--raw-shell-width-md);
   }
   @media (width >= 64rem) {
-    max-width: 896px;
+    max-width: var(--raw-shell-width-lg);
+    margin-inline-start: var(--raw-sidebar-width);
+    margin-inline-end: auto;
   }
 }
 
@@ -225,7 +275,13 @@
  * 印刷時だけその制約を解除して用紙全体に流し込む。
  */
 @media print {
-  .app-frame {
+  /*
+   * 高さ・はみ出しの制約は app-frame（外枠）と app-shell-content（本文コンテナ）の
+   * 両方に効いている。サイドバー対応で本文が内側の要素に分かれたため、
+   * どちらか片方だけ解除すると報告書が1画面分で切れる。
+   */
+  .app-frame,
+  .app-shell-content {
     height: auto !important;
     max-width: none !important;
     overflow: visible !important;

@@ -19,7 +19,9 @@ export function BottomSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <Drawer.Content className="app-shell-width fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[90vh] w-full flex-col rounded-t-sheet bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+16px)] outline-none">
+        {/* 中央寄せ（mx-auto相当）は sheet-width が持つ。PC幅でサイドバー分を
+            左に寄せる指定と競合させないため、ここには書かない。 */}
+        <Drawer.Content className="sheet-width fixed inset-x-0 bottom-0 z-50 flex max-h-[90vh] w-full flex-col rounded-t-sheet bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+16px)] outline-none">
           <Drawer.Handle className="mx-auto mb-2 h-1.5 w-10 shrink-0 rounded-full bg-neutral-gray" />
           {children}
         </Drawer.Content>

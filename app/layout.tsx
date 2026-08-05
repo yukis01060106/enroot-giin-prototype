@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
+import { SideNav } from "@/components/SideNav";
 import { basePath, withBasePath } from "@/lib/basePath";
 import "./globals.css";
 
@@ -85,19 +86,37 @@ export const viewport: Viewport = {
 };
 
 /**
- * 画面幅が480pxを超える場合（タブレット横向き・デスクトップブラウザ等）は
- * コンテンツを中央揃え・幅制限してレターボックス表示する。スマートフォン実機では
- * 閾値を下回るため素通しで表示される。Flutter版のResponsiveFrameと同じ挙動を
- * MediaQuery相当のJSを使わず純粋なCSSで実現する。
+ * アプリシェル。幅によって2つの姿を持つ。
+ *
+ * 1023px以下: 従来どおり、中央寄せ・幅制限のレターボックス表示（480→640→768px）。
+ *   ナビは本文下部の下部タブ（BottomNav）。スマートフォン実機は最初の段階を
+ *   下回るため素通しで表示される。
+ *
+ * 1024px以上: 左に固定サイドバー（SideNav）、右の本文がブラウザ幅いっぱいまで広がる。
+ *   下部タブはサイドバーと重複するため隠れる。
+ *
+ * 以前は body を primary-blue で塗り、幅制限の外側を青い帯として見せていたが、
+ * 本文が全幅に広がると帯が出る余地がなく、中途半端に青が覗くだけになるため撤去した。
+ * 背景は全幅で scaffold-bg に統一する（480px以下では元々青が見えないので変化なし）。
  */
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ja" className={notoSansJP.variable}>
-      <body className="font-sans antialiased bg-primary-blue">
-        <div className="app-frame app-shell-width mx-auto h-dvh w-full overflow-hidden bg-scaffold-bg text-text-primary">
-          <HydrationGate>{children}</HydrationGate>
+      <body className="font-sans antialiased bg-scaffold-bg">
+        <div className="app-frame flex h-dvh w-full overflow-hidden bg-scaffold-bg text-text-primary">
+          <SideNav />
+          {/*
+            min-w-0 が無いとflexアイテムの既定 min-width:auto により、中身の
+            長いテキストや横スクロール領域に押されて本文が画面外へはみ出す。
+          */}
+          <div
+            data-testid="app-shell-content"
+            className="app-shell-content app-shell-width min-w-0 flex-1 overflow-hidden"
+          >
+            <HydrationGate>{children}</HydrationGate>
+          </div>
         </div>
         <ToastHost />
       </body>

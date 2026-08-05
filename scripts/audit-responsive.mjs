@@ -28,10 +28,12 @@ const saveShots = process.argv.includes("--shots");
  * 480 : シェルの据え置き上限。ここまでは従来と1px も変わらないこと
  * 640 : 1段目のブレークポイント直後
  * 768 : 2段目。タブレット縦
- * 896 : 上限幅ちょうど（lg=1024で到達するので1280で確認する）
- * 1280: PC。シェルは896pxで頭打ちになる
+ * 1023: サイドバー化の直前。下部タブ＋幅制限のままである最後の幅
+ * 1024: サイドバー化の境界ちょうど。本文が最も狭くなる（1024-240=784px）ので
+ *       PC幅ではみ出しが起きるならまずここに出る
+ * 1280: 一般的なノートPC。サイドバー＋全幅
  */
-const widths = [375, 480, 640, 768, 1280];
+const widths = [375, 480, 640, 768, 1023, 1024, 1280];
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -131,6 +133,15 @@ for (const width of widths) {
     }
 
     if (saveShots) {
+      /*
+       * networkidle だけだと、秘書アバターのように後から差し込まれる画像が
+       * 間に合わずプレースホルダのまま写ることがある。撮影ごとに写ったり
+       * 写らなかったりすると compare-narrow-shots の画素比較が誤検出するため、
+       * 読み込み中の画像が無くなるまで待ってから撮る。
+       */
+      await page
+        .waitForFunction(() => [...document.images].every((img) => img.complete), null, { timeout: 5000 })
+        .catch(() => {});
       const name = `${width}_${route.replace(/\//g, "_") || "_root"}.png`;
       await page.screenshot({ path: path.join(shotDir, name), fullPage: false });
     }

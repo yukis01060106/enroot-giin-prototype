@@ -10,7 +10,8 @@
     "icons": "node scripts/generate-pwa-icons.mjs",
     "verify:pwa": "node scripts/verify-pwa-build.mjs",
     "audit:responsive": "node scripts/audit-responsive.mjs",
-    "verify:narrow": "node scripts/compare-narrow-shots.mjs"
+    "verify:narrow": "node scripts/compare-narrow-shots.mjs",
+    "verify:sidebar": "node scripts/verify-sidebar.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.23",
