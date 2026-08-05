@@ -6,6 +6,7 @@ import { nextNekkoMeetup, themeFor, pastMeetups, nekkoMemberNumber } from "@/lib
 import { formatMD, formatMDWeekdayTime } from "@/lib/formatDate";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 
 const NEKKO_SCHEDULE_TITLE = "ねっこの会 〜議員の和〜";
@@ -17,13 +18,20 @@ function MembershipCardAvatar({ photoUrl, onPick }: { photoUrl?: string; onPick:
   async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.readAsDataURL(file);
-    });
-    onPick(dataUrl);
-    showToast("会員証の写真を更新しました");
+    /*
+     * 以前はFileReaderで生のdata URLをそのまま保存していたため、スマートフォンで
+     * 撮った写真だとlocalStorageの上限を超えてプロフィールごと保存に失敗していた。
+     * 縮小はプロフィール編集画面と共通の処理を使う（同じavatarPhotoUrlを書くため）。
+     */
+    try {
+      onPick(await fileToProfilePhotoDataUrl(file));
+      showToast("会員証の写真を更新しました");
+    } catch {
+      showToast("この画像は読み込めませんでした");
+    } finally {
+      // 同じファイルを選び直したときにもchangeが発火するようにクリアする
+      e.target.value = "";
+    }
   }
 
   return (

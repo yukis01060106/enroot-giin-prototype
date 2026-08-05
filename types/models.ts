@@ -164,7 +164,21 @@ export interface UserProfileModel {
    * つもりの投稿が選挙運動と見なされるリスクを避けるための機能）。
    */
   electionDay?: string;
+  /** 誕生日（YYYY-MM-DD）。任意項目。 */
+  birthday?: string;
+  /** 性別。任意項目で、未設定と「無回答」は区別する（聞かれていない／答えないの違い）。 */
+  gender?: Gender;
 }
+
+export const genders = ["male", "female", "other", "undisclosed"] as const;
+export type Gender = (typeof genders)[number];
+
+export const genderLabels: Record<Gender, string> = {
+  male: "男性",
+  female: "女性",
+  other: "その他",
+  undisclosed: "無回答",
+};
 
 export const defaultProfile: UserProfileModel = {
   displayName: "山田太郎",
