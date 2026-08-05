@@ -11,7 +11,8 @@
     "verify:pwa": "node scripts/verify-pwa-build.mjs",
     "audit:responsive": "node scripts/audit-responsive.mjs",
     "verify:narrow": "node scripts/compare-narrow-shots.mjs",
-    "verify:sidebar": "node scripts/verify-sidebar.mjs"
+    "verify:sidebar": "node scripts/verify-sidebar.mjs",
+    "verify:not-found": "node scripts/verify-not-found.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.23",
