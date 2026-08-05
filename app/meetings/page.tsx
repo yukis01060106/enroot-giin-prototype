@@ -35,7 +35,7 @@ function MeetingCard({ meeting, showJoin, isPast = false }: { meeting: ScheduleM
         <button
           onClick={() => window.open(meeting.meetingUrl, "_blank", "noopener,noreferrer")}
           disabled={!joinActive || !meeting.meetingUrl}
-          className={`mt-3 h-tap-target w-full rounded-input font-bold ${
+          className={`content-action mt-3 h-tap-target w-full rounded-input font-bold ${
             joinActive ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
           }`}
         >
@@ -132,7 +132,7 @@ export default function MeetingsPage() {
 
         <button
           onClick={() => router.push("/meetings/create")}
-          className="mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue"
+          className="content-action mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue"
         >
           <PlusCircle size={18} />
           新しい会議を作成

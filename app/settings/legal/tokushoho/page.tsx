@@ -37,7 +37,7 @@ export default function TokushohoPage() {
         <h1 className="text-lg font-bold">特定商取引法に基づく表記</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-prose flex-1 overflow-y-auto p-4">
         <div className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm leading-relaxed text-text-primary">
           これはプロトタイプ用の雛形です。実際のサービス提供にあたっては、事業者名・所在地・連絡先等の実在の情報に差し替え、法務確認を受けた上で公開してください。
         </div>

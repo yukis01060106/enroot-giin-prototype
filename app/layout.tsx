@@ -96,7 +96,7 @@ export default function RootLayout({
   return (
     <html lang="ja" className={notoSansJP.variable}>
       <body className="font-sans antialiased bg-primary-blue">
-        <div className="app-frame mx-auto h-dvh w-full max-w-[480px] overflow-hidden bg-scaffold-bg text-text-primary">
+        <div className="app-frame app-shell-width mx-auto h-dvh w-full overflow-hidden bg-scaffold-bg text-text-primary">
           <HydrationGate>{children}</HydrationGate>
         </div>
         <ToastHost />

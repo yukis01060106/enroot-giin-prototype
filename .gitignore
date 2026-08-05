@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# レスポンシブ検証のスクリーンショット（npm run audit:responsive -- --shots の出力）
+.responsive-shots/
+.responsive-shots-base/

@@ -66,7 +66,8 @@ export default function PlanPage() {
                   )}
                 </div>
                 <p className="mt-1 text-2xl font-bold">{p.price}</p>
-                <ul className="mt-3 flex flex-col gap-1.5">
+                {/* 特典は1項目が短いので、幅に余裕があれば2列にしてカード右側の空きを埋める */}
+                <ul className="mt-3 flex flex-col gap-1.5 sm:grid sm:grid-cols-2 sm:gap-x-4">
                   {p.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
                       <Check size={16} className="mt-0.5 shrink-0 text-brand-green" />
@@ -77,7 +78,7 @@ export default function PlanPage() {
                 <button
                   onClick={() => selectPlan(p.tier)}
                   disabled={selected}
-                  className="mt-4 h-tap-target w-full rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+                  className="content-action mt-4 h-tap-target w-full rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
                 >
                   {selected ? "選択中" : `${p.name}プランにする`}
                 </button>

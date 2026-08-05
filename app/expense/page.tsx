@@ -333,7 +333,8 @@ function MonthPickerDialog({
           <ChevronsRight size={20} />
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-2">
+      {/* 12ヶ月ぶんの月選択。広い画面では4列だと1セルが200px超になるので6列＝2行にする */}
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
         {monthLabels.map((label, i) => {
           const isSelected = pickerYear === period.year && i === period.month;
           const isThisMonth = pickerYear === now.getFullYear() && i === now.getMonth();

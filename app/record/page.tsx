@@ -273,7 +273,8 @@ function ClassificationStep({
         <AiDisclosureBanner />
       </div>
       <p className="mb-3 mt-4 font-bold">AIが提案するカテゴリ（タップで変更できます）</p>
-      <div className="grid grid-cols-2 gap-3">
+      {/* カテゴリは6種。広い画面では3列にして、1ボタンが間延びしないようにする */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {allCategories.map((cat) => {
           const isSelected = selected.has(cat);
           return (

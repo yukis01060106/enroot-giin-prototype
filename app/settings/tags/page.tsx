@@ -29,7 +29,7 @@ export default function TagSettingsPage() {
         <h1 className="text-lg font-bold">名刺管理のタグ設定</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         <p className="mb-4 text-text-secondary">
           ここで追加・削除したタグが、名刺の詳細画面「タグを編集」の候補に出てきます。
         </p>

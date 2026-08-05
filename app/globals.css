@@ -45,6 +45,8 @@
   /* サイズ（シニア配慮のタップターゲット） */
   --raw-min-tap-target: 60px;
   --raw-button-size: 72px;
+  /* スマホ幅のシェル上限。Flutter版のmaxContentWidthと同値で、
+     この値より広い画面での挙動は下の app-shell-width で段階的に広げる。 */
   --raw-max-content-width: 480px;
 }
 
@@ -82,6 +84,83 @@
    */
   --shadow-card: 0 6px 20px rgba(21, 101, 192, 0.12), 0 1px 4px rgba(0, 0, 0, 0.078);
   --shadow-raised: 0 8px 24px rgba(0, 0, 0, 0.133);
+}
+
+/*
+ * アプリシェルの横幅。スマホ専用だった480px固定を、画面幅に応じて段階的に広げる。
+ *
+ * シェル（app/layout.tsx）とボトムシート（components/ui/BottomSheet.tsx）は
+ * どちらもmx-autoで中央寄せされ、常に同じ幅で重なっていなければならない。
+ * 2箇所にレスポンシブなクラス列を書くと片方だけ直す事故が起きるため、
+ * 幅の段階はここに一本化する。
+ *
+ * 480px以下（＝スマートフォン実機の大半）では従来と1pxも変わらないことが要件なので、
+ * 最初のブレークポイントは640pxから。481〜639pxの範囲も480pxのまま据え置く。
+ * 上限896pxは、リスト1行が長くなりすぎて視線移動が辛くなる手前の値として決めた。
+ */
+@utility app-shell-width {
+  max-width: var(--raw-max-content-width);
+
+  @media (width >= 40rem) {
+    max-width: 640px;
+  }
+  @media (width >= 48rem) {
+    max-width: 768px;
+  }
+  @media (width >= 64rem) {
+    max-width: 896px;
+  }
+}
+
+/*
+ * コンテンツ種別ごとの読みやすい横幅の上限。
+ *
+ * シェルを896pxまで広げると、スマホ前提で組んだ「全幅」の要素がそのまま伸びて
+ * かえって使いにくくなるものがある。幅を広げてよいのは一覧・カード・グリッドで、
+ * 以下の3種は中身の性質上、広げても得がない（むしろ損をする）:
+ *
+ *   content-prose  長文。日本語は1行35〜45字が読みやすい上限で、864px幅だと
+ *                  1行55字を超えて行送りで迷子になる（特商法・利用規約の画面）
+ *   content-form   入力フォーム。「14:00」しか入らない欄が400px超あると、
+ *                  ラベルと入力値の対応が視覚的に切れる
+ *   content-action 単独の主要ボタン。864px幅の緑ベタ帯は押し間違いこそ無いが、
+ *                  「画面の一部が塗り潰された」ようにしか見えない
+ *
+ * いずれも640px未満では何もしない。スマホでの見た目を1pxも変えないため。
+ *
+ * 実装上の注意が2つある。
+ *
+ * 1. screen限定にすること。印刷時もページ幅が40rem相当を超えてメディアクエリが
+ *    一致してしまい、報告書の印刷（.report-print-area）が本文幅で頭打ちになる。
+ *    これらは画面上の可読性のための制約なので、印刷には一切かけない。
+ *
+ * 2. width:100% を必ず併記すること。flexコンテナの子にmargin-inline:autoを付けると、
+ *    autoマージンが余白を吸収する仕様のためalign-self:stretchが無効になり、幅が
+ *    中身なりに縮む。実測でパスワード変更画面のスクロール領域が576pxのはずが273pxに
+ *    縮み、入力欄が241pxしかない状態になった（この行が無いと同じ事故が再発する）。
+ */
+@utility content-prose {
+  @media screen and (width >= 40rem) {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 42rem;
+  }
+}
+
+@utility content-form {
+  @media screen and (width >= 40rem) {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 36rem;
+  }
+}
+
+@utility content-action {
+  @media screen and (width >= 40rem) {
+    width: 100%;
+    margin-inline: auto;
+    max-width: 22rem;
+  }
 }
 
 /* Tailwindのbg-gradient-to-brユーティリティで代替できないブランド固有グラデーション */

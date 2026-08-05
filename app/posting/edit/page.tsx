@@ -123,7 +123,7 @@ function PostEditInner() {
         <h1 className="text-lg font-bold">投稿文を作成</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         {isElectionDay && (
           <div className="mb-4 flex items-start gap-2.5 rounded-card border-2 border-error bg-error/8 p-3.5 text-error">
             <Ban size={20} className="mt-0.5 shrink-0" />
@@ -372,7 +372,7 @@ function PostPreviewOverlay({
         </button>
         <h1 className="text-lg font-bold">投稿イメージ</h1>
       </header>
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         {toFacebook && (
           <SocialCard
             icon={Share2}

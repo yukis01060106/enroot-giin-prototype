@@ -110,7 +110,9 @@ export default function HomePage() {
         )}
 
         <h2 className="mb-2 mt-5 text-lg font-bold">できること</h2>
-        <div className="grid grid-cols-2 gap-3">
+        {/* アイコン＋短いラベルのタイルなので、シェルが広がったら列を増やす。
+            2列のままだと1タイルが400px超になり、ラベルの右に空白が延々と続く。 */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {featureCards.map(({ icon: Icon, label, color, bg, href }) =>
             href ? (
               <Link

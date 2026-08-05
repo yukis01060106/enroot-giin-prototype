@@ -39,7 +39,7 @@ export default function ProfileEditPage() {
         <h1 className="text-lg font-bold">プロフィール編集</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         <p className="mb-2 font-bold">名前</p>
         <input
           value={name}

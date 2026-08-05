@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "icons": "node scripts/generate-pwa-icons.mjs",
-    "verify:pwa": "node scripts/verify-pwa-build.mjs"
+    "verify:pwa": "node scripts/verify-pwa-build.mjs",
+    "audit:responsive": "node scripts/audit-responsive.mjs",
+    "verify:narrow": "node scripts/compare-narrow-shots.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.23",
@@ -29,6 +31,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "playwright": "^1.62.1",
     "sharp": "^0.34.5",
     "tailwindcss": "^4",
     "typescript": "^5"

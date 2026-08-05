@@ -168,7 +168,7 @@ export default function TodoPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 pb-24">
-        <div className="mb-4 flex rounded-input bg-neutral-gray p-1">
+        <div className="content-action mb-4 flex rounded-input bg-neutral-gray p-1">
           <button
             onClick={() => setTab("active")}
             className={`flex-1 rounded-input py-2 text-sm font-semibold transition-colors ${

@@ -60,7 +60,7 @@ export default function LegalPage() {
         <h1 className="text-lg font-bold">利用規約 / プライバシーポリシー</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-prose flex-1 overflow-y-auto p-4">
         <div className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-text-primary">
           これはプロトタイプ用のサンプル文面です。実際のサービス提供にあたっては、法務確認済みの正式な利用規約・プライバシーポリシーに差し替えてください。
         </div>

@@ -150,7 +150,8 @@ function ExpenseReportInner() {
           <p className="mt-1 text-xs leading-relaxed text-text-secondary">
             政務活動とそれ以外の利用が混在する支出は、自治体によって按分（政務活動分のみ計上）を求められる場合があります。按分が必要な場合はここで設定してください（未設定＝100%のままで問題ありません）。
           </p>
-          <div className="mt-3 flex gap-2">
+          {/* 「100%」等の短いラベル4つ。広い画面では1つ200px超になるので頭打ちにする */}
+          <div className="mt-3 flex gap-2 sm:max-w-md">
             {[100, 75, 50, 25].map((pct) => (
               <button
                 key={pct}

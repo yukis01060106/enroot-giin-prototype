@@ -33,7 +33,7 @@ export default function ContactPage() {
         <h1 className="text-lg font-bold">お問い合わせ</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         <div className="flex flex-col gap-4">
           <div>
             <label className="mb-1 block font-semibold">お名前</label>

@@ -209,12 +209,21 @@ export default function SecretaryPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="relative h-[30vh] shrink-0">
+      {/*
+        キャラクター表示の幅は480pxで頭打ちにし、中央に置く。シェルが広がっても
+        この箱の縦横比を変えないための制約で、見た目の好みではない。
+        SpeakingCharacterは正方形の元画像をobject-coverで敷き、口の位置を
+        「箱に対する%」で指定している。箱が横に広がると画像は幅に合わせて拡大され、
+        縦方向に見えている範囲だけが狭まるため、下で渡している校正済みのmouth座標が
+        実際の口からずれてしまう（横に広がるほど顔も過剰に拡大されて構図も崩れる）。
+        箱の外側はブランドグラデーションで埋めて、切り出しではなく意図した額装に見せる。
+      */}
+      <div className="relative h-[30vh] shrink-0 overflow-hidden rounded-b-[28px] bg-gradient-primary">
         <SpeakingCharacter
           imageSrc={withBasePath("/images/secretary_misaki.png")}
           isSpeaking={isSpeaking}
           viseme={viseme}
-          className="h-full w-full rounded-b-[28px]"
+          className="mx-auto h-full w-full max-w-[480px]"
           // このページのコンテナは横長（30vh高×フル幅）で元画像（正方形）を縦方向に
           // クロップして表示するため、SpeakingCharacterのデフォルト口位置
           // （クロップなしの正方形表示・/dev-character用に校正した値）とはズレる。

@@ -99,7 +99,10 @@ export default function OnboardingPage() {
           {messages.map((m, i) => (
             <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
               <div
-                className={`max-w-[280px] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 ${
+                /* 幅が固定pxのままだと、シェルが広がったときに吹き出しだけ280pxで
+                   取り残されて不自然に細長く折り返す。640px以上では秘書チャット側
+                   （max-w-[85%]）と同じ割合指定に切り替える。480px以下は従来どおり。 */
+                className={`max-w-[280px] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 sm:max-w-[70%] ${
                   m.role === "user" ? "bg-brand-green text-white" : "bg-white text-text-primary"
                 }`}
               >

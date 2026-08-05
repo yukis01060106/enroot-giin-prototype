@@ -100,7 +100,9 @@ export default function PostingCreatePage() {
       showAiDisclosureOnLastStep
     >
       {step === 0 && (
-        <div className="flex flex-col gap-3">
+        // 2択なので、幅に余裕がある画面では横に並べる（縦積みのままだと
+        // 1枚あたりの右側が大きく空いて選択肢に見えづらくなる）
+        <div className="grid gap-3 sm:grid-cols-2">
           <button
             onClick={() => setMode("memo")}
             className={`rounded-card border-2 p-4 text-left transition-colors ${

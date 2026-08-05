@@ -61,7 +61,10 @@ export function WizardShell({
         </div>
       </div>
 
-      <div className="report-print-area flex-1 overflow-y-auto px-4 pb-4">
+      {/* ウィザードは入力フォームが主体。幅いっぱいに広げると、短い入力欄が
+          800px超に伸びてラベルとの対応が切れるためcontent-formで頭打ちにする。
+          content-*はscreen限定なので、報告書の印刷（report-print-area）には影響しない。 */}
+      <div className="report-print-area content-form flex-1 overflow-y-auto px-4 pb-4">
         <div className="no-print">
           <SecretaryTipBubble text={tip} />
         </div>
@@ -81,7 +84,7 @@ export function WizardShell({
         </div>
       </div>
 
-      <div className="no-print flex shrink-0 gap-3 px-4 pb-4 pt-2">
+      <div className="no-print content-form flex shrink-0 gap-3 px-4 pb-4 pt-2">
         {step > 0 && !processing && (
           <button
             onClick={onBack}

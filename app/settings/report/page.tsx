@@ -48,7 +48,9 @@ export default function UsageReportPage() {
           {now.getFullYear()}年{now.getMonth() + 1}月のご利用状況です
         </p>
 
-        <div className="grid grid-cols-2 gap-3">
+        {/* 数値4つの指標カード。広い画面では2×2だと1枚が400px超になって
+            数字の右が空くだけなので、横1列に並べる。 */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-card bg-white p-4 shadow-card">
             <FileText size={22} className="text-primary-blue" />
             <p className="mt-2 text-2xl font-bold">{monthRecords.length}件</p>
