@@ -181,7 +181,15 @@ for (const width of desktopWidths) {
   // 4項目すべてに遷移でき、遷移先で自分がハイライトされること
   for (const { href, label } of navItems) {
     const link = page.locator(`${sidebarSel} a`).filter({ hasText: label }).first();
-    if ((await link.count()) === 0) {
+    /*
+     * count() は locator の他のメソッドと違い auto-wait しない。直前の項目をクリックした
+     * 直後はクライアントルーターがDOMを差し替えている最中で、そこで数えると実際には
+     * リンクがあるのに0件になる（実測で4回中3回failする程度には起きる）。
+     * 出現を待ってから先へ進める。
+     */
+    try {
+      await link.waitFor({ state: "visible", timeout: 5000 });
+    } catch {
       fail(`${width}px: サイドバーに ${label} のリンクが無い`);
       continue;
     }
@@ -201,14 +209,40 @@ for (const width of desktopWidths) {
       continue;
     }
 
-    const current = await page.locator(`${sidebarSel} a[aria-current="page"]`).all();
-    if (current.length !== 1) {
-      fail(`${width}px: ${label} で aria-current="page" が ${current.length}件（1件であること）`);
-      continue;
-    }
-    const currentHref = normalizePath(new URL(await current[0].getAttribute("href"), origin).pathname);
-    if (currentHref !== normalizePath(href)) {
-      fail(`${width}px: ${label} に居るのにハイライトが ${currentHref} を指している`);
+    /*
+     * ハイライトが「ちょうど1件、遷移先の項目に付く」ところまで待つ。
+     *
+     * aria-current の付け替えはURLの書き換えより後の再レンダリングで起き、しかも
+     * 前の項目から外れるのと次の項目に付くのが同時ではない。その谷間で数えると
+     * 0件になるため、locator の件数を一度きり読む書き方だと実装が正しくても落ちる
+     * （実測で6回中5回）。最終的に落ち着いた状態を待ってから判定する。
+     */
+    try {
+      await page.waitForFunction(
+        ({ sel, want }) => {
+          const els = document.querySelectorAll(`${sel} a[aria-current="page"]`);
+          if (els.length !== 1) return false;
+          const path = new URL(els[0].getAttribute("href"), location.origin).pathname;
+          return (path.replace(/\/+$/, "") || "/") === want;
+        },
+        { sel: sidebarSel, want: normalizePath(href) },
+        { timeout: 5000 }
+      );
+    } catch {
+      // 落ちたときに原因を追えるよう、その時点で実際に何が居るのかを添える
+      const state = await page.evaluate((sel) => {
+        const els = [...document.querySelectorAll(`${sel} a[aria-current="page"]`)];
+        return {
+          path: location.pathname,
+          sidebar: !!document.querySelector(sel),
+          highlighted: els.map((e) => e.getAttribute("href")),
+        };
+      }, sidebarSel);
+      fail(
+        `${width}px: ${label} のハイライトが期待どおりにならない` +
+          ` [実際のパス=${state.path} サイドバー有無=${state.sidebar}` +
+          ` 光っている項目=${state.highlighted.length ? state.highlighted.join(", ") : "なし"}]`
+      );
     }
   }
 

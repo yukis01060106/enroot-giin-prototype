@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { navItems } from "@/components/navItems";
+import { navItems, isCurrentPath } from "@/components/navItems";
 
 /**
  * Flutter版 lib/shared/widgets/main_shell.dart の移植。
@@ -23,13 +23,14 @@ export function BottomNav() {
     >
       {navItems.map(({ href, icon: Icon, label }) => {
         /*
-         * trailingSlash:true のため pathname は "/settings/" と末尾スラッシュ付きで
-         * 返り、ホーム以外はここで一致しない（＝選択中のタブが光らない）。
-         * navItems.ts の isCurrentPath がその修正版だが、こちらに適用すると
-         * スマホ幅の見た目が変わり「480px以下は従来と画素一致」の制約に反するため、
-         * サイドバー対応とは切り離して別課題で直す。
+         * SideNav と同じ判定を使う。素の === だと trailingSlash:true が付ける
+         * 末尾スラッシュのせいでホーム以外が永久に一致せず、選択中のタブが光らない。
+         *
+         * 出る場所は (tabs) レイアウト配下の4画面と、404画面（app/not-found.tsx が
+         * (tabs)の外にあるため自前で置いている）。よって "/settings/存在しないページ/"
+         * のようなパスでも描画され、そこでは前方一致が効いて設定タブが光る。
          */
-        const selected = pathname === href;
+        const selected = isCurrentPath(pathname, href);
         return (
           <Link
             key={href}
