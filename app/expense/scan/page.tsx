@@ -8,6 +8,7 @@ import { activeExpenseCategories } from "@/types/models";
 import { extractReceiptText } from "@/lib/receiptOcrService";
 import { classifyReceiptText } from "@/lib/receiptClassify";
 import { showToast } from "@/lib/notReady";
+import { fileToDownscaledDataUrl, DOCUMENT_PHOTO_OPTIONS } from "@/lib/imageDataUrl";
 
 const mockReceipts = [
   { category: "交通費", amount: 940, store: "西鉄バス" },
@@ -45,11 +46,23 @@ export default function ReceiptScanPage() {
   async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.readAsDataURL(file);
-    });
+    /*
+     * 経費は localStorage に永続化されるようになったため、撮ったレシートを
+     * そのまま data URL 化すると数枚で容量上限に達し、保存が丸ごと失敗する。
+     * 長辺1024pxまで縮めたものを、OCRへの送信と保存の両方で使う
+     * （この解像度があればレシートの文字は読み取れる）。
+     */
+    let dataUrl: string;
+    try {
+      dataUrl = await fileToDownscaledDataUrl(file, DOCUMENT_PHOTO_OPTIONS);
+    } catch {
+      showToast("この画像は読み込めませんでした。別の写真をお試しください");
+      return;
+    } finally {
+      // 同じファイルをもう一度選んでもchangeが発火するようにクリアする
+      // （読み取りに失敗したレシートを選び直したい場面で効く）。
+      e.target.value = "";
+    }
     setPhotoUrl(dataUrl);
     setScanning(true);
 

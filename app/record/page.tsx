@@ -9,6 +9,7 @@ import { useAppStore } from "@/store/appStore";
 import { classify } from "@/lib/aiClassificationService";
 import { recordCategoryLabels, type RecordCategory } from "@/types/models";
 import { showToast } from "@/lib/notReady";
+import { fileToDownscaledDataUrl, DOCUMENT_PHOTO_OPTIONS } from "@/lib/imageDataUrl";
 
 const mockTranscripts = [
   "本町一丁目の道路に陥没があるとの相談を受けた。道路課に連絡が必要。",
@@ -167,11 +168,22 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
   async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.readAsDataURL(file);
-    });
+    /*
+     * 記録は localStorage に永続化されるようになったため、撮った写真をそのまま
+     * data URL 化すると1〜2枚で容量上限に達し、保存が丸ごと失敗する。
+     * 後から金額や状況を目視で読み返せる程度（長辺1024px）まで縮めて持つ。
+     */
+    let dataUrl: string;
+    try {
+      dataUrl = await fileToDownscaledDataUrl(file, DOCUMENT_PHOTO_OPTIONS);
+    } catch {
+      showToast("この画像は読み込めませんでした。別の写真をお試しください");
+      return;
+    } finally {
+      // 同じファイルをもう一度選んでもchangeが発火するようにクリアする
+      // （失敗した写真を撮り直さずに選び直したい場面で効く）。
+      e.target.value = "";
+    }
     setProcessing(true);
     // 写真そのものは実際に撮影/選択したものを使う。内容の説明文（キャプション）だけモック。
     await new Promise((r) => setTimeout(r, 1200));

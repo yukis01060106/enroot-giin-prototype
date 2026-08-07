@@ -33,10 +33,14 @@ function formatTime(iso: string) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function isSameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
 export default function SecretaryPage() {
   // タブを切り替えて秘書画面に戻るたびに会話が消え、挨拶と期限切れToDoの
   // 確認が毎回やり直しになっていたため、会話はページのローカルstateではなく
-  // ストア（アプリのセッション中は保持される）に置く。
+  // ストアに置く（ストアは業務データと一緒に永続化される）。
   const messages = useAppStore((s) => s.secretaryMessages);
   const setMessages = useAppStore((s) => s.setSecretaryMessages);
   const [input, setInput] = useState("");
@@ -52,11 +56,23 @@ export default function SecretaryPage() {
   const logContact = useAppStore((s) => s.logContact);
 
   useEffect(() => {
-    // 会話が既にある（前回訪問時の続き、またはこのeffectの二重発火）なら
-    // 挨拶をやり直さない。
-    if (useAppStore.getState().secretaryMessages.length > 0) return;
+    /*
+     * 会話が既にある（同じ日のうちの再訪、またはこのeffectの二重発火）なら
+     * 挨拶をやり直さない。
+     *
+     * ただし「その日のうち」に限る。会話履歴は永続化されるようになったため、
+     * 単純に「1件でもあれば何もしない」にすると、朝の挨拶も期限切れToDoの
+     * 確認も初回起動の一度きりになり、翌日以降は前日の会話が残ったまま
+     * 美咲が何も言わなくなる。日付が変わっていたらその日の分としてやり直す。
+     */
+    const previous = useAppStore.getState().secretaryMessages;
+    const last = previous[previous.length - 1];
+    if (last && isSameDay(new Date(last.createdAt), new Date())) return;
+
     const text = greeting();
-    setMessages([{ role: "assistant", content: text, createdAt: new Date().toISOString() }]);
+    // 前日までの会話は消さずに、その日の挨拶を継ぎ足す（履歴が残るように
+    // なったので、置き換えると過去のやりとりが丸ごと失われてしまう）。
+    setMessages((prev) => [...prev, { role: "assistant", content: text, createdAt: new Date().toISOString() }]);
     if (voiceEnabled) speak(text);
 
     // 期限切れのToDo・そろそろ連絡の人物があれば、こちらから聞かれる前に

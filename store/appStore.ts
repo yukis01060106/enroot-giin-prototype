@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { showToast } from "@/lib/notReady";
 import type {
   BenchmarkAccountModel,
   ExpenseModel,
@@ -25,6 +26,25 @@ export const monthlyExpenseBudget = 100000;
 export const weeklyPostingTarget = 2;
 
 const DEFAULT_PRESET_PERSON_TAGS = ["町内会", "PTA", "商工会", "後援会", "支援者", "議員", "行政"];
+
+/** AI秘書チャットで保持する会話の上限件数（超えた分は古い方から捨てる）。 */
+const MAX_SECRETARY_MESSAGES = 200;
+
+/**
+ * 「今週のSNS発信」の集計対象となる週の開始日（月曜0時）をYYYY-MM-DDで返す。
+ *
+ * 発信回数は以前アプリを開くたびにseedDataで作り直されており、週をまたいで
+ * 数え続ける心配が無かった。業務データを永続化するようになった今、これを
+ * そのまま持ち越すと「今週の発信」が去年からの累計になってしまうため、
+ * 週が変わったことを検出できるよう基準日を一緒に保存する。
+ */
+function currentWeekStart(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // getDay()は日曜が0。月曜始まりにそろえる
+  const daysSinceMonday = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - daysSinceMonday);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export type PlanTier = "free" | "light" | "standard" | "premium" | "voice";
 export const planTierLabels: Record<PlanTier, string> = {
@@ -60,19 +80,40 @@ interface AppState {
   profile: UserProfileModel;
   gikaiTemplates: GikaiTemplateModel[];
   /**
-   * 投票日・公示日としてカレンダー登録された予定だけを別途保持し、永続化する。
-   * schedules自体は他のモックデータ同様アプリ再読み込みのたびにリセットされるが、
-   * 投票日・公示日はSNS投稿ブロックという実運用上の意味を持つため、
-   * プロフィールの投票日設定（永続化される）と同じくらい消えては困る情報。
-   * ハイドレーション完了後（useStoreHydrated）にschedulesへマージし直す。
+   * 【v0からの移行専用】投票日・公示日としてカレンダー登録された予定の退避先。
+   *
+   * かつては schedules がアプリ再読み込みのたびにリセットされる仕様だったため、
+   * SNS投稿ブロックという実運用上の意味を持つ投票日・公示日だけを、ここに
+   * 別途コピーして永続化していた。現在は schedules 自体が永続化されるので
+   * この二重管理は不要になり、新規の書き込みは行わない。
+   *
+   * v0の保存データを持つ既存ユーザーからこの一覧を引き継ぐためだけに残して
+   * あり、ensureSeedData() が schedules へ合流させた時点で空になる。
    */
   specialSchedules: ScheduleModel[];
-  mergeSpecialSchedules: () => void;
+  /**
+   * 業務データを一度でも投入したか。永続化される。
+   *
+   * このフラグが false のときだけ、ハイドレーション後に seedData() で
+   * サンプルデータを投入する（＝初回起動時のみ）。以前は起動のたびに
+   * seedData() を流し込んでいたため、議員が消したサンプルが何度でも復活し、
+   * 逆に議員が入力したデータは毎回消えていた。
+   */
+  dataSeeded: boolean;
+  /** 初回起動時のみサンプルデータを投入する。useStoreHydrated から一度だけ呼ばれる。 */
+  ensureSeedData: () => void;
+  /**
+   * weeklyFacebookCount / weeklyLineCount が対象としている週の開始日（月曜、YYYY-MM-DD）。
+   * 起動時にこれが今週と違えばカウントを0に戻す。
+   */
+  weeklyCountsWeekStart: string;
+  /** 週が変わっていれば「今週のSNS発信」のカウントを0に戻す。 */
+  rollWeeklyCounts: () => void;
   /**
    * AI秘書チャットの会話履歴。以前はページのローカルstateだったため、タブを
    * 切り替えて秘書画面に戻るたびに会話が消え、挨拶と期限切れToDoの確認が
-   * 毎回最初からやり直しになっていた。他の画面同様ストアに置くことで、
-   * セッション中（アプリの再読み込みまで）は会話が保持されるようにする。
+   * 毎回最初からやり直しになっていた。他の画面同様ストアに置くことで会話が
+   * 保持されるようにする。
    */
   secretaryMessages: SecretaryMessageModel[];
   setSecretaryMessages: (
@@ -92,7 +133,7 @@ interface AppState {
   defaultMeetingDurationMin: number;
   updateMeetingDefaults: (params: { provider?: "google_meet" | "zoom"; durationMin?: number }) => void;
 
-  /** 設定画面「アカウント削除」用。プロフィール以外の全データを初期状態に戻し、オンボーディングからやり直させる。 */
+  /** 設定画面「アカウント削除」用。保存されている全データを消し、オンボーディングからやり直させる。 */
   resetAllData: () => void;
 
   /** ねっこの会の次回開催（ISO日時）への参加登録。日時ごとに管理するので、開催が終われば自然に未登録へ戻る。 */
@@ -211,7 +252,32 @@ function mockZoomUrl(): string {
   return `https://zoom.us/j/${id}`;
 }
 
-/** Flutter版 _seedData の1:1移植。アプリ起動のたびに再生成される（profile以外は非永続）。 */
+/**
+ * 業務データのフィールドをすべて空にした初期値。
+ *
+ * ストアの初期値はこちらを使い、サンプルデータ（seedData）は
+ * ハイドレーション後に「初回起動のときだけ」投入する（ensureSeedData）。
+ * 初期値の側に seedData を置いてしまうと、保存済みの空配列が浅いマージで
+ * 上書きされず、議員が消したサンプルが復活してしまう。
+ */
+function emptyData() {
+  return {
+    persons: [] as PersonModel[],
+    records: [] as RecordModel[],
+    schedules: [] as ScheduleModel[],
+    todos: [] as TodoModel[],
+    expenses: [] as ExpenseModel[],
+    postDrafts: [] as PostDraftModel[],
+    benchmarkAccounts: [] as BenchmarkAccountModel[],
+    gikaiTemplates: [] as GikaiTemplateModel[],
+    secretaryMessages: [] as SecretaryMessageModel[],
+    weeklyFacebookCount: 0,
+    weeklyLineCount: 0,
+    profile: defaultProfile,
+  };
+}
+
+/** Flutter版 _seedData の1:1移植。初回起動時に一度だけ投入するサンプルデータ。 */
 function seedData(profile: UserProfileModel) {
   const now = new Date();
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86400000).toISOString();
@@ -415,17 +481,71 @@ function seedData(profile: UserProfileModel) {
   };
 }
 
+/**
+ * localStorage の保存容量オーバーで落ちないようにしたストレージ。
+ *
+ * 業務データを全部保存するようになったため、写真つきの記録・経費が増えると
+ * 上限（ブラウザ実装で概ね5MB）に届き得る。setItem が投げる例外をそのままに
+ * すると、保存を引き起こした操作ごと画面が落ちる。かといって黙って握りつぶすと
+ * 「入力したのに次に開いたら無い」という一番たちの悪い壊れ方になるので、
+ * 必ずユーザーに伝える。
+ *
+ * 直前まで保存できていた内容は localStorage 側にそのまま残るため、
+ * 既存データが壊れることはない（今回の変更ぶんが保存されないだけ）。
+ */
+const quotaSafeStorage = createJSONStorage(() => ({
+  getItem: (name: string) => (typeof window === "undefined" ? null : window.localStorage.getItem(name)),
+  setItem: (name: string, value: string) => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(name, value);
+    } catch (e) {
+      console.error("保存容量の上限に達したため、変更を保存できませんでした", e);
+      showToast(
+        "端末の保存容量が上限に達したため、変更を保存できませんでした。写真つきの記録や経費を減らしてください"
+      );
+    }
+  },
+  removeItem: (name: string) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.removeItem(name);
+  },
+}));
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      ...seedData(defaultProfile),
+      ...emptyData(),
       // 永続化された値でハイドレーション後に上書きされる前提の初期値（nekkoRsvpFor等と同じ扱い）。
       specialSchedules: [],
-      mergeSpecialSchedules: () =>
+      dataSeeded: false,
+      ensureSeedData: () =>
         set((state) => {
-          const existingIds = new Set(state.schedules.map((s) => s.id));
-          const toAdd = state.specialSchedules.filter((s) => !existingIds.has(s.id));
-          return toAdd.length > 0 ? { schedules: [...state.schedules, ...toAdd] } : {};
+          if (state.dataSeeded) return {};
+          const seeded = seedData(state.profile);
+          /*
+           * v0（業務データを永続化していなかった頃）の保存データから移行してきた
+           * 場合、議員が実際に登録した投票日・公示日は specialSchedules にだけ
+           * 残っている。サンプル予定と合流させて引き継ぎ、退避先は空にする。
+           * v1以降の起動ではこの一覧は常に空なので、ここは何もしない。
+           */
+          const carriedOver = state.specialSchedules.filter(
+            (s) => !seeded.schedules.some((x) => x.id === s.id)
+          );
+          return {
+            ...seeded,
+            schedules: [...seeded.schedules, ...carriedOver],
+            specialSchedules: [],
+            dataSeeded: true,
+          };
+        }),
+
+      weeklyCountsWeekStart: currentWeekStart(),
+      rollWeeklyCounts: () =>
+        set((state) => {
+          const thisWeek = currentWeekStart();
+          if (state.weeklyCountsWeekStart === thisWeek) return {};
+          return { weeklyFacebookCount: 0, weeklyLineCount: 0, weeklyCountsWeekStart: thisWeek };
         }),
       onboardingComplete: false,
       hasOpenedHome: false,
@@ -454,10 +574,10 @@ export const useAppStore = create<AppState>()(
         })),
 
       // setはshallowマージなので、ここで返さないミューテーター/派生ゲッター関数群は
-      // そのまま維持される（seedData()はデータフィールドのみを返す設計）。
+      // そのまま維持される（emptyData()はデータフィールドのみを返す設計）。
       resetAllData: () =>
         set(() => ({
-          ...seedData(defaultProfile),
+          ...emptyData(),
           presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
           planTier: "free",
           defaultMeetingProvider: "google_meet",
@@ -466,6 +586,17 @@ export const useAppStore = create<AppState>()(
           hasOpenedHome: false,
           nekkoRsvpFor: null,
           specialSchedules: [],
+          weeklyCountsWeekStart: currentWeekStart(),
+          /*
+           * 「サンプル投入済み」の印だけは残す。ここを false に戻したり、
+           * localStorage のキーごと消したりすると、次回起動が初回と判定されて
+           * 消したはずの田中太郎さんが復活する（このバグの再発そのもの）。
+           *
+           * localStorage を明示的にクリアしていないのは、この set が persist
+           * 経由で「空の状態」を同じキーへ上書き保存するため。同一オリジンの
+           * 無関係なキーを巻き添えにしないという意味でもこちらが安全。
+           */
+          dataSeeded: true,
         })),
 
       nekkoRsvpFor: null,
@@ -475,9 +606,18 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ profile: update(state.profile) })),
 
       setSecretaryMessages: (update) =>
-        set((state) => ({
-          secretaryMessages: typeof update === "function" ? update(state.secretaryMessages) : update,
-        })),
+        set((state) => {
+          const next = typeof update === "function" ? update(state.secretaryMessages) : update;
+          /*
+           * 会話履歴は永続化されるようになったため、放っておくと使うほど
+           * localStorage を食い潰し、写真つきの記録・経費の保存を先に押し出す。
+           * 直近ぶんだけ残す（画面をさかのぼって読む用途には十分な件数）。
+           */
+          return {
+            secretaryMessages:
+              next.length > MAX_SECRETARY_MESSAGES ? next.slice(-MAX_SECRETARY_MESSAGES) : next,
+          };
+        }),
 
       addRecord: ({ content, categories, aiConfidence, photoUrl }) => {
         const now = new Date();
@@ -522,24 +662,19 @@ export const useAppStore = create<AppState>()(
         });
       },
 
+      // 投票日・公示日をspecialSchedulesへ二重に書く処理は撤去した。
+      // schedules自体が永続化されるようになり、退避先を持つ意味が無くなったため
+      // （specialSchedulesはv0データの引き継ぎ専用フィールドとして残っている）。
       addSchedule: ({ title, location, startAt, endAt, scheduleType }) =>
-        set((state) => {
-          const schedule = { id: `manual_s_${Date.now()}`, title, location, startAt, endAt, scheduleType };
-          return {
-            schedules: [...state.schedules, schedule],
-            // 投票日・公示日は次回起動後も消えては困るため、schedulesとは別に
-            // 永続化される専用の一覧にも同じエントリを残しておく。
-            specialSchedules: scheduleType
-              ? [...state.specialSchedules, schedule]
-              : state.specialSchedules,
-          };
-        }),
+        set((state) => ({
+          schedules: [
+            ...state.schedules,
+            { id: `manual_s_${Date.now()}`, title, location, startAt, endAt, scheduleType },
+          ],
+        })),
 
       removeSchedule: (id) =>
-        set((state) => ({
-          schedules: state.schedules.filter((s) => s.id !== id),
-          specialSchedules: state.specialSchedules.filter((s) => s.id !== id),
-        })),
+        set((state) => ({ schedules: state.schedules.filter((s) => s.id !== id) })),
 
       addMeeting: ({ title, provider, startAt, endAt }) => {
         const meeting: ScheduleModel = {
@@ -807,10 +942,16 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "enroot-app-storage",
-      // profile / onboardingComplete / hasOpenedHome / presetPersonTags のみ永続化。
-      // それ以外は毎回seedDataで再生成される（Flutter版がSharedPreferencesに
-      // profile等しか保存しないのと同じ仕様。presetPersonTagsはNext.js版で
-      // 新たに設定可能にした項目なのでこちらも永続化対象に加える）。
+      storage: quotaSafeStorage,
+      /*
+       * 業務データを含めてすべて永続化する。
+       *
+       * 以前は profile 等の設定類しか保存せず、名刺・相談メモ・経費・ToDo・
+       * 投稿下書きは起動のたびに seedData で作り直していた（Flutter版が
+       * SharedPreferences に profile しか置いていなかった名残）。議員が入力した
+       * ものがリロードで丸ごと消えるため、実データを持つフィールドをすべて
+       * 対象に加えている。
+       */
       partialize: (state) => ({
         profile: state.profile,
         onboardingComplete: state.onboardingComplete,
@@ -821,7 +962,35 @@ export const useAppStore = create<AppState>()(
         defaultMeetingDurationMin: state.defaultMeetingDurationMin,
         nekkoRsvpFor: state.nekkoRsvpFor,
         specialSchedules: state.specialSchedules,
+        dataSeeded: state.dataSeeded,
+        // ここから下が今回追加した業務データ本体
+        persons: state.persons,
+        records: state.records,
+        schedules: state.schedules,
+        todos: state.todos,
+        expenses: state.expenses,
+        postDrafts: state.postDrafts,
+        benchmarkAccounts: state.benchmarkAccounts,
+        gikaiTemplates: state.gikaiTemplates,
+        secretaryMessages: state.secretaryMessages,
+        weeklyFacebookCount: state.weeklyFacebookCount,
+        weeklyLineCount: state.weeklyLineCount,
+        weeklyCountsWeekStart: state.weeklyCountsWeekStart,
       }),
+      version: 1,
+      migrate: (persisted, version) => {
+        if (version < 1) {
+          /*
+           * v0は業務データを永続化しておらず、起動のたびにサンプルが再生成
+           * されていた。移行直後も見え方が変わらないよう「初回」として扱い、
+           * ハイドレーション後に ensureSeedData() でサンプルを投入させる。
+           * 議員が登録した投票日・公示日は specialSchedules に残っているので、
+           * ensureSeedData() 側で schedules へ合流させて引き継ぐ。
+           */
+          return { ...(persisted as object), dataSeeded: false };
+        }
+        return persisted;
+      },
       // output:'export'でもnext buildはクライアントコンポーネントを一度サーバー側で
       // プリレンダーする。その際windowもlocalStorageも存在しないため、自動リハイドレーションを
       // 無効化し、useStoreHydrated()内でマウント後にのみ明示的にrehydrate()する。
@@ -862,8 +1031,11 @@ export function useStoreHydrated(): boolean {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     const unsub = useAppStore.persist.onFinishHydration(() => {
-      // 永続化されていた投票日・公示日を、再生成されたschedulesへ合流させる。
-      useAppStore.getState().mergeSpecialSchedules();
+      // 初回起動（＝保存データが無い、またはv0からの移行）のときだけ
+      // サンプルデータを投入する。2回目以降は保存された内容がそのまま残る。
+      useAppStore.getState().ensureSeedData();
+      // 週をまたいでいれば「今週のSNS発信」を0に戻す。
+      useAppStore.getState().rollWeeklyCounts();
       setHydrated(true);
     });
     useAppStore.persist.rehydrate();

@@ -26,7 +26,14 @@ export default function SettingsPage() {
   const resetAllData = useAppStore((s) => s.resetAllData);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  /*
+   * アカウント削除は取り消せないうえ、押し間違いで議員の活動記録が丸ごと消える。
+   * 説明を読ませる1段目と、確認テキストを打たせる2段目に分けて、勢いで最後まで
+   * 押し切れないようにする。0=閉、1=説明、2=最終確認。
+   */
+  const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const DELETE_CONFIRM_WORD = "削除";
   // Google Identity Servicesはトークンクライアント方式のためセッション自動復元はない。
   // 「連携する」ボタンが押されたときに初めて認可フローが走る。
   const google = useGoogleCalendarConnection();
@@ -70,9 +77,19 @@ export default function SettingsPage() {
     showToast("データをエクスポートしました");
   }
 
+  function closeDeleteDialogs() {
+    setDeleteStep(0);
+    setDeleteConfirmText("");
+  }
+
   function confirmDeleteAccount() {
-    setDeleteDialogOpen(false);
+    closeDeleteDialogs();
     resetAllData();
+    /*
+     * 削除後はオンボーディング（美咲のチャット）からやり直す。
+     * バッチ3でログイン画面を追加したら、遷移先をそちらへ差し替える。
+     */
+    router.replace("/onboarding");
   }
 
   return (
@@ -275,7 +292,7 @@ export default function SettingsPage() {
           <SettingsRow title="パスワード変更" onClick={() => router.push("/settings/password")} />
           <SettingsRow title="データエクスポート" subtitle="記録・名刺・経費等をJSONで保存" onClick={exportData} />
           <SettingsRow title="ログアウト" onClick={() => setLogoutDialogOpen(true)} />
-          <SettingsRow title="アカウント削除" danger onClick={() => setDeleteDialogOpen(true)} />
+          <SettingsRow title="アカウント削除" danger onClick={() => setDeleteStep(1)} />
         </SettingsSection>
 
         <SettingsSection title="アプリ情報">
@@ -300,24 +317,60 @@ export default function SettingsPage() {
         </p>
       </Dialog>
 
+      {/* 1段目：何が消えるのかを読ませる */}
       <Dialog
-        open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
+        open={deleteStep === 1}
+        onOpenChange={(open) => !open && closeDeleteDialogs()}
         title="アカウント削除"
         footer={
           <>
-            <button onClick={() => setDeleteDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+            <button onClick={closeDeleteDialogs} className="px-3 py-2 text-text-secondary">
               キャンセル
             </button>
-            <button onClick={confirmDeleteAccount} className="rounded-input bg-error px-4 py-2 font-semibold text-white">
-              削除する
+            <button onClick={() => setDeleteStep(2)} className="rounded-input bg-error px-4 py-2 font-semibold text-white">
+              削除に進む
             </button>
           </>
         }
       >
         <p className="leading-relaxed">
-          記録・名刺管理・経費・ToDo等、このアプリに保存されているすべてのデータが削除され、最初の設定からやり直しになります。この操作は取り消せません。よろしいですか？
+          記録・名刺管理・経費・ToDo等、このアプリに保存されているすべてのデータが削除され、最初の設定からやり直しになります。この操作は取り消せません。
         </p>
+        <p className="leading-relaxed text-sm text-text-secondary">
+          必要なデータは、先に「データエクスポート」で保存しておいてください。
+        </p>
+      </Dialog>
+
+      {/* 2段目：確認テキストを打たせて、勢いで押し切れないようにする */}
+      <Dialog
+        open={deleteStep === 2}
+        onOpenChange={(open) => !open && closeDeleteDialogs()}
+        title="本当に削除しますか？"
+        footer={
+          <>
+            <button onClick={closeDeleteDialogs} className="px-3 py-2 text-text-secondary">
+              キャンセル
+            </button>
+            <button
+              onClick={confirmDeleteAccount}
+              disabled={deleteConfirmText.trim() !== DELETE_CONFIRM_WORD}
+              className="rounded-input bg-error px-4 py-2 font-semibold text-white disabled:opacity-40"
+            >
+              完全に削除する
+            </button>
+          </>
+        }
+      >
+        <p className="leading-relaxed">
+          確認のため、下の欄に「{DELETE_CONFIRM_WORD}」と入力してください。
+        </p>
+        <input
+          value={deleteConfirmText}
+          onChange={(e) => setDeleteConfirmText(e.target.value)}
+          placeholder={DELETE_CONFIRM_WORD}
+          aria-label={`確認のため「${DELETE_CONFIRM_WORD}」と入力`}
+          className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-error"
+        />
       </Dialog>
     </div>
   );
