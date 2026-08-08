@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mic, Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { MockDataNotice } from "@/components/MockDataNotice";
 
 const mockVoiceContacts = [
   {
@@ -109,6 +110,13 @@ export default function ContactVoiceAddPage() {
       <div className="flex-1 overflow-y-auto p-6">
         {!transcript ? (
           <div className="flex h-full flex-col items-center justify-center gap-8">
+            {/*
+              録音UIは作り込まれている一方、認識結果は固定3件からの乱択で、
+              話した内容とは無関係。名刺スキャンと同じ形式で先に断っておく。
+            */}
+            <MockDataNotice>
+              音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの名刺情報が入ります。
+            </MockDataNotice>
             {transcribing ? (
               <>
                 <Loader2 size={32} className="animate-spin text-brand-green" />
@@ -133,6 +141,9 @@ export default function ContactVoiceAddPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-4">
+            <MockDataNotice>
+              読み取り機能が未接続のため、サンプルデータを表示しています。内容を書き換えて保存してください。
+            </MockDataNotice>
             <div className="rounded-card bg-white p-3 text-sm text-text-secondary shadow-card">「{transcript}」</div>
             <div>
               <label className="mb-1 block font-semibold">名前 *</label>

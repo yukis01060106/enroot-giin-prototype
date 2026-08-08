@@ -38,20 +38,73 @@ export const DOCUMENT_PHOTO_OPTIONS: DownscaleOptions = { maxEdgePx: 1024, quali
  * 選択された画像ファイルを、縮小・JPEG化したdata URLに変換する。
  * 画像として読めない場合は例外を投げるので、呼び出し側でトースト等を出すこと。
  */
+/** 描画元（ImageBitmap / HTMLImageElement）と後始末をまとめた形。 */
+interface DecodedImage {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  release: () => void;
+}
+
+/**
+ * 画像ファイルを描画可能な形にする。
+ *
+ * 第一希望は createImageBitmap の imageOrientation:"from-image"。これを付けないと
+ * スマートフォンの縦持ち写真がEXIFの回転情報を無視して横倒しのまま描画される
+ * （canvasはEXIFを見ないため）。
+ *
+ * ただしこのオプション付きの呼び出しは古いiOS Safariが受け付けない。写真の添付が
+ * 丸ごと失敗するより、回転が直らなくても保存できる方がましなので、
+ * オプション無し → <img> 経由、の順に落とす（後者はブラウザがEXIFを解釈するため
+ * 実際には向きも保たれる）。
+ */
+async function decodeImage(file: File): Promise<DecodedImage> {
+  if (typeof createImageBitmap === "function") {
+    for (const options of [{ imageOrientation: "from-image" as const }, undefined]) {
+      try {
+        const bitmap = await createImageBitmap(file, options);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          release: () => bitmap.close(),
+        };
+      } catch {
+        // 次の手段へ
+      }
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("画像を読み込めませんでした"));
+      el.src = objectUrl;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      release: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (e) {
+    URL.revokeObjectURL(objectUrl);
+    throw e;
+  }
+}
+
 export async function fileToDownscaledDataUrl(
   file: File,
   { maxEdgePx, quality }: DownscaleOptions
 ): Promise<string> {
-  /*
-   * imageOrientation:"from-image" を付けないと、スマートフォンの縦持ち写真が
-   * EXIFの回転情報を無視して横倒しのまま描画される（canvasはEXIFを見ないため）。
-   */
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const decoded = await decodeImage(file);
 
   try {
-    const scale = Math.min(1, maxEdgePx / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const scale = Math.min(1, maxEdgePx / Math.max(decoded.width, decoded.height));
+    const width = Math.max(1, Math.round(decoded.width * scale));
+    const height = Math.max(1, Math.round(decoded.height * scale));
 
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -59,11 +112,11 @@ export async function fileToDownscaledDataUrl(
 
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("canvasの2Dコンテキストを取得できませんでした");
-    ctx.drawImage(bitmap, 0, 0, width, height);
+    ctx.drawImage(decoded.source, 0, 0, width, height);
 
     // JPEG固定。PNGだと写真では圧縮が効かず、縮めてもMB級のまま残ることがある。
     return canvas.toDataURL("image/jpeg", quality);
   } finally {
-    bitmap.close();
+    decoded.release();
   }
 }

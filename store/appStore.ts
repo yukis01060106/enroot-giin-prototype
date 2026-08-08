@@ -119,6 +119,8 @@ interface AppState {
   setSecretaryMessages: (
     update: SecretaryMessageModel[] | ((prev: SecretaryMessageModel[]) => SecretaryMessageModel[])
   ) => void;
+  /** 起動時に会話履歴を直近ぶんへ切り詰める（永続化された履歴の際限ない肥大化を防ぐ）。 */
+  trimSecretaryHistory: () => void;
 
   /** 名刺管理のタグ候補。設定画面（/settings/tags）から追加・削除できる。 */
   presetPersonTags: string[];
@@ -606,18 +608,26 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ profile: update(state.profile) })),
 
       setSecretaryMessages: (update) =>
-        set((state) => {
-          const next = typeof update === "function" ? update(state.secretaryMessages) : update;
-          /*
-           * 会話履歴は永続化されるようになったため、放っておくと使うほど
-           * localStorage を食い潰し、写真つきの記録・経費の保存を先に押し出す。
-           * 直近ぶんだけ残す（画面をさかのぼって読む用途には十分な件数）。
-           */
-          return {
-            secretaryMessages:
-              next.length > MAX_SECRETARY_MESSAGES ? next.slice(-MAX_SECRETARY_MESSAGES) : next,
-          };
-        }),
+        set((state) => ({
+          secretaryMessages: typeof update === "function" ? update(state.secretaryMessages) : update,
+        })),
+
+      /*
+       * 会話履歴は永続化されるようになったため、放っておくと使うほど
+       * localStorage を食い潰し、写真つきの記録・経費の保存を先に押し出す。
+       * 起動時にだけ直近ぶんへ切り詰める。
+       *
+       * 追加のたびに切り詰めないのは、秘書画面の確認チップ（期限切れToDo・
+       * そろそろ連絡）が「何番目のメッセージか」でメッセージを特定している
+       * ため。会話中に配列の先頭が落ちると番号がずれ、チップを押したときに
+       * 別のメッセージを書き換えてしまう。
+       */
+      trimSecretaryHistory: () =>
+        set((state) =>
+          state.secretaryMessages.length > MAX_SECRETARY_MESSAGES
+            ? { secretaryMessages: state.secretaryMessages.slice(-MAX_SECRETARY_MESSAGES) }
+            : {}
+        ),
 
       addRecord: ({ content, categories, aiConfidence, photoUrl }) => {
         const now = new Date();
@@ -857,13 +867,23 @@ export const useAppStore = create<AppState>()(
       removePostDraft: (id) => set((state) => ({ postDrafts: state.postDrafts.filter((d) => d.id !== id) })),
 
       publishPost: ({ toFacebook, toLine, draftId }) =>
-        set((state) => ({
-          postDrafts: draftId
-            ? state.postDrafts.filter((d) => d.id !== draftId)
-            : state.postDrafts,
-          weeklyFacebookCount: state.weeklyFacebookCount + (toFacebook ? 1 : 0),
-          weeklyLineCount: state.weeklyLineCount + (toLine ? 1 : 0),
-        })),
+        set((state) => {
+          /*
+           * 数える前に週をまたいでいないか見る。起動時（onFinishHydration）にも
+           * 同じ判定をしているが、PWAとしてホーム画面から開きっぱなしのまま
+           * 週が変わる使い方だと起動が挟まらず、先週ぶんに足し続けてしまう。
+           */
+          const thisWeek = currentWeekStart();
+          const rolled = state.weeklyCountsWeekStart !== thisWeek;
+          const facebookBase = rolled ? 0 : state.weeklyFacebookCount;
+          const lineBase = rolled ? 0 : state.weeklyLineCount;
+          return {
+            postDrafts: draftId ? state.postDrafts.filter((d) => d.id !== draftId) : state.postDrafts,
+            weeklyFacebookCount: facebookBase + (toFacebook ? 1 : 0),
+            weeklyLineCount: lineBase + (toLine ? 1 : 0),
+            weeklyCountsWeekStart: thisWeek,
+          };
+        }),
 
       meetings: () => {
         const state = get();
@@ -1036,6 +1056,8 @@ export function useStoreHydrated(): boolean {
       useAppStore.getState().ensureSeedData();
       // 週をまたいでいれば「今週のSNS発信」を0に戻す。
       useAppStore.getState().rollWeeklyCounts();
+      // 永続化された会話履歴を直近ぶんへ切り詰める。
+      useAppStore.getState().trimSecretaryHistory();
       setHydrated(true);
     });
     useAppStore.persist.rehydrate();

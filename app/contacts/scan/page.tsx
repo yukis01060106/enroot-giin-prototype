@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ArrowLeft, IdCard, Camera, Loader2, Sparkles, FlaskConical } from "lucide-react";
+import { ArrowLeft, IdCard, Camera, Loader2, Sparkles } from "lucide-react";
+import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { extractReceiptText } from "@/lib/receiptOcrService";
 import { classifyBusinessCardText } from "@/lib/businessCardClassify";
@@ -135,10 +136,9 @@ export default function ContactScanPage() {
                 <span>AIが名刺の文字を読み取り、自動入力しました。これはAIの生成です。最終的な内容はご自身でご確認ください。</span>
               </div>
             ) : (
-              <div className="flex items-start gap-2 rounded-input bg-warning/10 p-3 text-sm text-warning">
-                <FlaskConical size={16} className="mt-0.5 shrink-0" />
-                <span>読み取り機能が未設定のため、サンプルデータを表示しています。内容を書き換えて保存してください。</span>
-              </div>
+              <MockDataNotice>
+                読み取り機能が未設定のため、サンプルデータを表示しています。内容を書き換えて保存してください。
+              </MockDataNotice>
             )}
             <div>
               <label className="mb-1 block font-semibold">名前 *</label>

@@ -12,6 +12,7 @@ import {
   overdueTodoCheckinMessage,
   reminderContactCheckinMessage,
 } from "@/lib/secretaryService";
+import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { withBasePath } from "@/lib/basePath";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -389,6 +390,19 @@ export default function SecretaryPage() {
           </button>
         ))}
       </div>
+
+      {/*
+        音声入力は録音UIだけが本物で、返る文字列は固定文からの乱択。話した内容と
+        無関係な文が入るため、マイクを押している間だけ注記を出す（チャットの
+        邪魔にならないよう常設はしない）。
+      */}
+      {(voiceRecording || voiceTranscribing) && (
+        <div className="px-4 pb-1">
+          <MockDataNotice>
+            音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの文章が入ります。
+          </MockDataNotice>
+        </div>
+      )}
 
       <form
         className="flex items-center gap-2 border-t border-neutral-gray px-4 py-3"

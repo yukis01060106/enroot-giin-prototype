@@ -103,6 +103,9 @@ export default function SettingsPage() {
           <SettingsRow title="名前" trailing={<span>{profile.displayName}</span>} />
           <SettingsRow title="議会名" trailing={<span>{profile.councilName}</span>} />
           <SettingsRow title="議員歴" trailing={<span>{profile.termYears}年目</span>} />
+          {profile.publicNoticeDay && (
+            <SettingsRow title="公示日・告示日" trailing={<span>{profile.publicNoticeDay}</span>} />
+          )}
           {profile.electionDay && (
             <SettingsRow title="投票日" trailing={<span>{profile.electionDay}</span>} />
           )}

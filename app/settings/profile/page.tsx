@@ -6,6 +6,7 @@ import { ArrowLeft, Camera, MinusCircle, PlusCircle, Trash2 } from "lucide-react
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
+import { resolveMunicipality } from "@/lib/postingAiService";
 import { genders, genderLabels, type Gender } from "@/types/models";
 
 export default function ProfileEditPage() {
@@ -16,6 +17,8 @@ export default function ProfileEditPage() {
   const [name, setName] = useState(profile.displayName);
   const [council, setCouncil] = useState(profile.councilName);
   const [termYears, setTermYears] = useState(profile.termYears);
+  const [municipality, setMunicipality] = useState(profile.municipality ?? "");
+  const [publicNoticeDay, setPublicNoticeDay] = useState(profile.publicNoticeDay ?? "");
   const [electionDay, setElectionDay] = useState(profile.electionDay ?? "");
   const [birthday, setBirthday] = useState(profile.birthday ?? "");
   const [gender, setGender] = useState<Gender | "">(profile.gender ?? "");
@@ -50,6 +53,8 @@ export default function ProfileEditPage() {
       displayName: name.trim(),
       councilName: council.trim(),
       termYears,
+      municipality: municipality.trim() || undefined,
+      publicNoticeDay: publicNoticeDay || undefined,
       electionDay: electionDay || undefined,
       birthday: birthday || undefined,
       gender: gender || undefined,
@@ -182,6 +187,39 @@ export default function ProfileEditPage() {
           })}
         </div>
 
+        <p className="mb-1 mt-4 font-bold">自治体名（任意）</p>
+        <p className="mb-2 text-sm text-text-secondary">
+          SNS投稿のハッシュタグ提案に使います。未入力の場合は議会名から推定します（例「大牟田市議会」→「大牟田市」）
+        </p>
+        <input
+          value={municipality}
+          onChange={(e) => setMunicipality(e.target.value)}
+          placeholder={resolveMunicipality({ councilName: council }) ?? "例）大牟田市"}
+          className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        />
+
+        <p className="mb-1 mt-4 font-bold">公示日・告示日（任意）</p>
+        <p className="mb-2 text-sm text-text-secondary">
+          公示日から投票日前日までは、投稿画面に選挙運動期間中である旨の注意を表示します（この期間の投稿自体は制限しません）
+        </p>
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="公示日・告示日"
+            value={publicNoticeDay}
+            onChange={(e) => setPublicNoticeDay(e.target.value)}
+            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          />
+          {publicNoticeDay && (
+            <button
+              onClick={() => setPublicNoticeDay("")}
+              className="h-tap-target shrink-0 rounded-input border border-neutral-gray px-3 text-sm text-text-secondary"
+            >
+              クリア
+            </button>
+          )}
+        </div>
+
         <p className="mb-1 mt-4 font-bold">投票日（任意）</p>
         <p className="mb-2 text-sm text-text-secondary">
           設定すると、当日はSNS投稿をブロックします（公職選挙法は投票日当日の選挙運動を禁止しています）
@@ -189,6 +227,7 @@ export default function ProfileEditPage() {
         <div className="flex items-center gap-2">
           <input
             type="date"
+            aria-label="投票日"
             value={electionDay}
             onChange={(e) => setElectionDay(e.target.value)}
             className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"

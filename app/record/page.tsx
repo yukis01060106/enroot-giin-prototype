@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mic, Camera, Loader2 } from "lucide-react";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { AiDisclosureBanner } from "@/components/AiDisclosureBanner";
+import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { classify } from "@/lib/aiClassificationService";
 import { recordCategoryLabels, type RecordCategory } from "@/types/models";
@@ -136,6 +137,14 @@ function VoiceStep({ onTranscribed }: { onTranscribed: (text: string) => void })
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 p-6">
+      {/*
+        録音UIは作り込まれている一方、文字起こしは固定文からの乱択で、話した
+        内容とは無関係。注記が無いと本当に認識されたように見えるため、
+        名刺スキャンと同じ形式で先に断っておく。
+      */}
+      <MockDataNotice>
+        音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの文章が入ります。
+      </MockDataNotice>
       {transcribing ? (
         <>
           <Loader2 size={32} className="animate-spin text-brand-green" />

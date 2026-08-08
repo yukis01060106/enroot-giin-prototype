@@ -17,8 +17,63 @@ const hashtagRules: Record<string, string[]> = {
   懇談: ["#地域交流"],
 };
 
-export function suggestHashtags(content: string): string[] {
-  const tags = new Set<string>(["#大牟田市", "#市政"]);
+/**
+ * プロフィールから自治体名を決める。
+ *
+ * 以前は提案タグの先頭が「#大牟田市」で決め打ちだったため、他の自治体の議員が
+ * 使うと誤った地名のタグが常に出ていた。明示設定（municipality）があればそれを、
+ * 無ければ議会名から推定する（「大牟田市議会」→「大牟田市」、「〇〇町議会」→
+ * 「〇〇町」、「福岡県議会」→「福岡県」）。どちらからも決められなければ
+ * undefined を返し、自治体のタグ自体を出さない（誤った地名を出すよりよい）。
+ */
+export function resolveMunicipality(profile: {
+  municipality?: string;
+  councilName?: string;
+}): string | undefined {
+  const explicit = profile.municipality?.trim();
+  if (explicit) return explicit;
+
+  const council = profile.councilName?.trim();
+  if (!council) return undefined;
+
+  // 「〇〇市議会」「〇〇町議会」「〇〇県議会」等の接尾辞を落とす
+  const withoutSuffix = council.match(/^(.+?[都道府県市区町村])議会$/);
+  if (withoutSuffix) return withoutSuffix[1];
+
+  // 議会名ではなく自治体名そのものが入っている場合はそのまま使う
+  if (/[都道府県市区町村]$/.test(council)) return council;
+
+  return undefined;
+}
+
+/**
+ * 「#市政」に相当する汎用タグを自治体の種別から決める。
+ *
+ * 自治体名を設定可能にしたのに汎用タグだけ「#市政」で固定のままだと、
+ * 県議会・町議会の議員に「#福岡県 #市政」のような噛み合わないタグが出る
+ * （直そうとしたのと同じ種類の誤りが半分残る）。種別が判別できなければ
+ * 何も足さない。
+ */
+function civicTagFor(municipality: string | undefined): string | undefined {
+  if (!municipality) return undefined;
+  const bySuffix: Record<string, string> = {
+    都: "#都政",
+    道: "#道政",
+    府: "#府政",
+    県: "#県政",
+    市: "#市政",
+    区: "#区政",
+    町: "#町政",
+    村: "#村政",
+  };
+  return bySuffix[municipality.slice(-1)];
+}
+
+export function suggestHashtags(content: string, municipality?: string): string[] {
+  const tags = new Set<string>();
+  if (municipality) tags.add(`#${municipality}`);
+  const civicTag = civicTagFor(municipality);
+  if (civicTag) tags.add(civicTag);
   for (const [keyword, values] of Object.entries(hashtagRules)) {
     if (content.includes(keyword)) for (const v of values) tags.add(v);
   }

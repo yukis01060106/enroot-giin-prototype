@@ -2,10 +2,11 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Image as ImageIcon, Share2, MessageCircle, Eye, ListChecks, Copy, ExternalLink, X, Check, Ban } from "lucide-react";
+import { ArrowLeft, Image as ImageIcon, Share2, MessageCircle, Eye, ListChecks, Copy, ExternalLink, X, Check, Ban, TriangleAlert } from "lucide-react";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { useAppStore } from "@/store/appStore";
-import { suggestHashtags } from "@/lib/postingAiService";
+import { suggestHashtags, resolveMunicipality } from "@/lib/postingAiService";
+import { getElectionPeriodStatus } from "@/lib/electionPeriod";
 import { showToast } from "@/lib/notReady";
 
 /**
@@ -26,30 +27,24 @@ function PostEditInner() {
   const draftId = searchParams.get("draftId");
   const draft = useAppStore((s) => (draftId ? s.postDrafts.find((d) => d.id === draftId) : undefined));
   const publishPost = useAppStore((s) => s.publishPost);
-  const electionDay = useAppStore((s) => s.profile.electionDay);
+  const profile = useAppStore((s) => s.profile);
   const schedules = useAppStore((s) => s.schedules);
-  // 公職選挙法は投票日当日の選挙運動を禁止しており、公示日以降も禁止される
-  // 表現がある。活動報告のつもりの投稿が選挙運動と見なされるリスクを避ける
-  // ため、投票日・公示日当日は投稿自体をブロックする。判定は「設定＞
-  // プロフィール」の投票日、またはカレンダーに投票日・公示日として登録した
-  // 予定のどちらかが今日と一致すれば発動する（カレンダー経由の方が実際の
-  // 運用に近いユーザーもいるため、両方の入口をサポートする）。
-  // toISOString()はUTC基準になり日本時間の日付とずれ得るため、ローカル日付から
-  // YYYY-MM-DDを組み立てる（他画面のtoDateInputValueと同じ方針）。
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const toDateStr = (iso: string) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const blockingSchedule = schedules.find((s) => s.scheduleType && toDateStr(s.startAt) === todayStr);
-  const isProfileElectionDay = !!electionDay && electionDay === todayStr;
-  const isElectionDay = isProfileElectionDay || !!blockingSchedule;
-  const blockReasonLabel = isProfileElectionDay
-    ? "投票日"
-    : blockingSchedule?.scheduleType === "public_notice_day"
-      ? "公示日"
-      : "投票日";
+  /*
+   * 公職選挙法上、選挙運動が全面的に禁止されるのは投票日当日だけで、
+   * 公示日から投票日前日までは候補者本人のSNS発信が認められている。
+   * 以前はその期間もまとめてブロックしていた（正確には「投票日・公示日の
+   * 当日」だけを見ていたため、期間の大半は素通りする一方、一番発信したい
+   * 公示日当日は投稿できない、という二重に噛み合わない状態だった）。
+   *
+   * 判定は lib/electionPeriod.ts に切り出し、投票日当日＝ブロック、
+   * 選挙運動期間中＝注意表示のみ、に分ける。
+   */
+  const electionStatus = useMemo(
+    () => getElectionPeriodStatus(profile, schedules),
+    [profile, schedules]
+  );
+  const isVotingDay = electionStatus.phase === "voting_day";
+  const isCampaignPeriod = electionStatus.phase === "campaign";
 
   // Facebook/LINE公式は読み手も文体も違うため、下書き生成時点から別々の文面を
   // 持てるようにしている（PostDraftModel.content / lineContent）。ここでも
@@ -65,14 +60,20 @@ function PostEditInner() {
   const [showPreview, setShowPreview] = useState(false);
 
   const combinedText = `${toFacebook ? facebookText : ""}\n${toLine ? lineText : ""}`;
-  const suggestedHashtags = useMemo(() => suggestHashtags(combinedText), [combinedText]);
+  // 自治体名は明示設定→議会名からの推定の順に決まる。決められなければ
+  // 自治体のタグは出さない（他自治体の議員に誤った地名が出ていた対応）。
+  const municipality = useMemo(() => resolveMunicipality(profile), [profile]);
+  const suggestedHashtags = useMemo(
+    () => suggestHashtags(combinedText, municipality),
+    [combinedText, municipality]
+  );
   const allChecked = checkedItems.size === checklistItems.length;
   const canSubmit =
     (toFacebook ? facebookText.trim() !== "" : true) &&
     (toLine ? lineText.trim() !== "" : true) &&
     (toFacebook || toLine) &&
     allChecked &&
-    !isElectionDay;
+    !isVotingDay;
 
   const tagSuffix = useMemo(() => {
     const tags = [...selectedTags].join(" ");
@@ -124,13 +125,24 @@ function PostEditInner() {
       </header>
 
       <div className="content-form flex-1 overflow-y-auto p-4">
-        {isElectionDay && (
+        {isVotingDay && (
           <div className="mb-4 flex items-start gap-2.5 rounded-card border-2 border-error bg-error/8 p-3.5 text-error">
             <Ban size={20} className="mt-0.5 shrink-0" />
             <div>
-              <p className="font-bold">本日は{blockReasonLabel}のため投稿できません</p>
+              <p className="font-bold">本日は投票日のため投稿できません</p>
               <p className="mt-1 text-sm leading-relaxed">
-                公職選挙法は選挙運動が許される期間・表現を制限しています。活動報告のつもりの投稿でも選挙運動と見なされるおそれがあるため、投稿は翌日以降に行ってください。
+                公職選挙法は投票日当日の選挙運動を禁止しています。活動報告のつもりの投稿でも選挙運動と見なされるおそれがあるため、投稿は翌日以降に行ってください。
+              </p>
+            </div>
+          </div>
+        )}
+        {isCampaignPeriod && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-card border-2 border-warning bg-warning/8 p-3.5 text-warning">
+            <TriangleAlert size={20} className="mt-0.5 shrink-0" />
+            <div>
+              <p className="font-bold">選挙運動期間中です（投票日は{electionStatus.electionDay}）</p>
+              <p className="mt-1 text-sm leading-relaxed">
+                公示日（{electionStatus.publicNoticeDay}）から投票日前日までは、候補者ご本人によるSNSでの選挙運動が認められています。一方で、この期間の投稿は通常の活動報告であっても選挙運動と受け取られやすくなります。投票依頼にあたる表現や、第三者による転載の扱いにご注意ください。
               </p>
             </div>
           </div>
