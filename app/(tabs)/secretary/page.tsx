@@ -53,8 +53,18 @@ export default function SecretaryPage() {
   const [voiceTranscribing, setVoiceTranscribing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { isSpeaking, viseme, speak } = useSpeakingCharacter();
-  const toggleTodo = useAppStore((s) => s.toggleTodo);
+  const completeTodo = useAppStore((s) => s.completeTodo);
   const logContact = useAppStore((s) => s.logContact);
+  /*
+   * 確認チップは会話に紐付いて永続化されるので、あとから別画面でToDoを完了に
+   * したり名刺を消したりしても残り続ける。実体が無くなったチップは押しても
+   * 意味が無い（美咲だけが「完了にしておきますね」と答える）ので、描画時に
+   * 現在のデータと突き合わせて隠す。
+   */
+  const todos = useAppStore((s) => s.todos);
+  const persons = useAppStore((s) => s.persons);
+  const isCheckinLive = (id: string) => todos.some((t) => t.id === id && !t.isCompleted);
+  const isReminderLive = (id: string) => persons.some((p) => p.id === id);
 
   useEffect(() => {
     /*
@@ -157,7 +167,9 @@ export default function SecretaryPage() {
       )
     );
     if (done) {
-      toggleTodo(todo.id);
+      // toggleTodo ではなく completeTodo。別画面で先に完了にしていた場合に
+      // 未完了へ戻してしまうのを防ぐ（会話履歴が残るので古いチップを押せる）
+      completeTodo(todo.id);
       setMessages((prev) => [
         ...prev,
         { role: "user", content: `「${todo.title}」は完了しました`, createdAt: new Date().toISOString() },
@@ -301,9 +313,9 @@ export default function SecretaryPage() {
                   <span className="mb-1 mt-0.5 text-[11px] text-text-secondary">{formatTime(m.createdAt)}</span>
                 )}
 
-                {m.pendingCheckins && m.pendingCheckins.length > 0 && (
+                {m.pendingCheckins && m.pendingCheckins.some((t) => isCheckinLive(t.id)) && (
                   <div className="mt-1 flex w-full max-w-[85%] flex-col gap-2">
-                    {m.pendingCheckins.map((t) => (
+                    {m.pendingCheckins.filter((t) => isCheckinLive(t.id)).map((t) => (
                       <div
                         key={t.id}
                         className="flex items-center justify-between gap-2 rounded-card border border-warning/40 bg-white p-3 text-sm shadow-card"
@@ -332,9 +344,9 @@ export default function SecretaryPage() {
                   </div>
                 )}
 
-                {m.pendingContactReminders && m.pendingContactReminders.length > 0 && (
+                {m.pendingContactReminders && m.pendingContactReminders.some((p) => isReminderLive(p.id)) && (
                   <div className="mt-1 flex w-full max-w-[85%] flex-col gap-2">
-                    {m.pendingContactReminders.map((p) => (
+                    {m.pendingContactReminders.filter((p) => isReminderLive(p.id)).map((p) => (
                       <div
                         key={p.id}
                         className="flex items-center justify-between gap-2 rounded-card border border-primary-blue/40 bg-white p-3 text-sm shadow-card"

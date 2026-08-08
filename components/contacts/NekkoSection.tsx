@@ -149,13 +149,18 @@ export function NekkoSection() {
   const schedules = useAppStore((s) => s.schedules);
   const addSchedule = useAppStore((s) => s.addSchedule);
   const removeSchedule = useAppStore((s) => s.removeSchedule);
+  const nekkoScheduleId = useAppStore((s) => s.nekkoScheduleId);
+  const setNekkoScheduleId = useAppStore((s) => s.setNekkoScheduleId);
   const [detailOpen, setDetailOpen] = useState(false);
 
   const joined = !!profile.nekkoMemberSince;
   const rsvped = nekkoRsvpFor === meetupAt.toISOString();
-  const existingSchedule = schedules.find(
-    (s) => s.title === NEKKO_SCHEDULE_TITLE && s.startAt === meetupAt.toISOString()
-  );
+  /*
+   * 追加した予定はIDで追う。予定を編集できるようになったため、タイトルと
+   * 開始時刻で引き当てる方式だと、時刻を直された途端に見失って
+   * 「参加登録を取り消したのに予定だけ残る」「登録し直すと二重になる」。
+   */
+  const existingSchedule = nekkoScheduleId ? schedules.find((s) => s.id === nekkoScheduleId) : undefined;
 
   function handleJoin() {
     updateProfile((p) => ({ ...p, nekkoMemberSince: new Date().toISOString() }));
@@ -170,16 +175,18 @@ export function NekkoSection() {
     if (rsvped) {
       setNekkoRsvp(null);
       if (existingSchedule) removeSchedule(existingSchedule.id);
+      setNekkoScheduleId(null);
       showToast("参加登録を取り消しました");
     } else {
       setNekkoRsvp(meetupAt.toISOString());
       if (!existingSchedule) {
-        addSchedule({
+        const schedule = addSchedule({
           title: NEKKO_SCHEDULE_TITLE,
           location: "オンライン（Zoom）",
           startAt: meetupAt.toISOString(),
           endAt: new Date(meetupAt.getTime() + 3600000).toISOString(),
         });
+        setNekkoScheduleId(schedule.id);
       }
       showToast("参加登録しました。カレンダーにも予定を追加しました");
     }

@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Image as ImageIcon, Share2, MessageCircle, Eye, ListChecks, Copy, ExternalLink, X, Check, Ban, TriangleAlert } from "lucide-react";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { useAppStore } from "@/store/appStore";
 import { suggestHashtags, resolveMunicipality } from "@/lib/postingAiService";
-import { getElectionPeriodStatus } from "@/lib/electionPeriod";
+import { getElectionPeriodStatus, toDateKey } from "@/lib/electionPeriod";
 import { showToast } from "@/lib/notReady";
 import { copyToClipboard } from "@/lib/clipboard";
 
@@ -40,9 +40,31 @@ function PostEditInner() {
    * 判定は lib/electionPeriod.ts に切り出し、投票日当日＝ブロック、
    * 選挙運動期間中＝注意表示のみ、に分ける。
    */
+  /*
+   * 日付が変わったら判定し直す。
+   *
+   * getElectionPeriodStatus() は呼んだ時点の日付を見るが、依存にデータしか
+   * 入れていないと、投稿画面を開いたまま日をまたいだときに再評価されない。
+   * 投票日前夜に書き始めて日付が変わってから投稿する、という一番あり得る
+   * 使い方で、投票日当日のブロックが素通りしてしまう。
+   */
+  const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
+  useEffect(() => {
+    const check = () => setTodayKey(toDateKey(new Date()));
+    const timer = window.setInterval(check, 30_000);
+    // スリープから復帰した直後は間隔タイマーが遅れるので、戻ってきた時点でも見る
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
   const electionStatus = useMemo(
     () => getElectionPeriodStatus(profile, schedules),
-    [profile, schedules]
+    // todayKey は日付が変わったことの合図。値そのものは使わない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile, schedules, todayKey]
   );
   const isVotingDay = electionStatus.phase === "voting_day";
   const isCampaignPeriod = electionStatus.phase === "campaign";

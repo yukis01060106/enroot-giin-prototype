@@ -5,7 +5,7 @@ import { Clock } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
 import { googleCalendarService } from "@/lib/googleCalendarService";
-import type { ScheduleSpecialType } from "@/types/models";
+import type { ScheduleModel, ScheduleSpecialType } from "@/types/models";
 
 const durationPresets = [
   { label: "30分", minutes: 30 },
@@ -37,24 +37,48 @@ function roundedNow(): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-/** カレンダー「予定を追加する」ダイアログ。add_schedule_dialog.dart（本日Flutter側で再設計した版）の移植。 */
+/** Date から time input 用の HH:MM を作る。 */
+function toTimeValue(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * カレンダーの予定を追加・編集するダイアログ。
+ *
+ * 追加専用だったものを、ToDo・名刺と同じ「1つのフォームを add/edit で使い回す」
+ * 形にそろえた。以前は一度登録した予定を直す手段がなく、時間を間違えたら
+ * 消してから入れ直すしかなかった（しかも削除の導線もカレンダー画面に無かった）。
+ */
 export function AddScheduleDialog({
   open,
   onOpenChange,
   selectedDay,
+  editingSchedule,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedDay: Date;
+  editingSchedule?: ScheduleModel | null;
 }) {
   const addSchedule = useAppStore((s) => s.addSchedule);
+  const updateSchedule = useAppStore((s) => s.updateSchedule);
+  const removeSchedule = useAppStore((s) => s.removeSchedule);
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState("");
   const [startTime, setStartTime] = useState(roundedNow);
   const [endTime, setEndTime] = useState(() => fromMinutes(toMinutes(roundedNow()) + 60));
   const [scheduleType, setScheduleType] = useState<ScheduleSpecialType | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const isValidRange = toMinutes(endTime) > toMinutes(startTime);
+  /*
+   * 終了が開始以前なら「翌日まで」と解釈する。23:30開始・01:00終了の会議は
+   * 実際にあり得るし、会議作成からはそういう予定が入る。同じ日のHH:MMとして
+   * 大小を比べていたため、その予定を開くと保存が押せず、タイトルの打ち直しすら
+   * できなかった（無理に終了を23:59にすると90分の会議が29分に縮んだ）。
+   */
+  const crossesMidnight = toMinutes(endTime) <= toMinutes(startTime);
+  const isEditing = !!editingSchedule;
 
   function reset() {
     setTitle("");
@@ -63,23 +87,82 @@ export function AddScheduleDialog({
     setStartTime(s);
     setEndTime(fromMinutes(toMinutes(s) + 60));
     setScheduleType(null);
+    setConfirmingDelete(false);
+  }
+
+  /*
+   * 開くたびに、追加なら空・編集なら現在値でフォームを初期化する
+   * （このリポジトリで一貫して使っている「前回値との比較」パターン）。
+   */
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setConfirmingDelete(false);
+      if (editingSchedule) {
+        setTitle(editingSchedule.title);
+        setLocation(editingSchedule.location ?? "");
+        setStartTime(toTimeValue(editingSchedule.startAt));
+        setEndTime(
+          editingSchedule.endAt
+            ? toTimeValue(editingSchedule.endAt)
+            : fromMinutes(toMinutes(toTimeValue(editingSchedule.startAt)) + 60)
+        );
+        setScheduleType(editingSchedule.scheduleType ?? null);
+      } else {
+        reset();
+      }
+    }
   }
 
   function buildDateTime(hhmm: string): string {
     const [h, m] = hhmm.split(":").map(Number);
+    /*
+     * 編集時は元の予定の日付を保つ。選択中の日付を使うと、別の日を開いたまま
+     * 予定を直したときに日付ごと動いてしまう。
+     */
+    const base = editingSchedule ? new Date(editingSchedule.startAt) : selectedDay;
+    return new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m).toISOString();
+  }
+
+  /** 終了時刻。開始以前なら翌日として組み立てる。 */
+  function buildEndDateTime(): string {
+    const [h, m] = endTime.split(":").map(Number);
+    const base = editingSchedule ? new Date(editingSchedule.startAt) : selectedDay;
     return new Date(
-      selectedDay.getFullYear(),
-      selectedDay.getMonth(),
-      selectedDay.getDate(),
+      base.getFullYear(),
+      base.getMonth(),
+      base.getDate() + (crossesMidnight ? 1 : 0),
       h,
       m
     ).toISOString();
   }
 
+  function handleDelete() {
+    if (!editingSchedule) return;
+    removeSchedule(editingSchedule.id);
+    reset();
+    onOpenChange(false);
+  }
+
   function handleSave() {
-    if (!title.trim() || !isValidRange) return;
+    if (!title.trim()) return;
     const startAt = buildDateTime(startTime);
-    const endAt = buildDateTime(endTime);
+    const endAt = buildEndDateTime();
+
+    if (editingSchedule) {
+      updateSchedule(editingSchedule.id, {
+        title: title.trim(),
+        location: location.trim(),
+        startAt,
+        endAt,
+        scheduleType,
+      });
+      reset();
+      onOpenChange(false);
+      return;
+    }
+
     addSchedule({
       title: title.trim(),
       location: location.trim() || undefined,
@@ -107,15 +190,32 @@ export function AddScheduleDialog({
         if (!o) reset();
         onOpenChange(o);
       }}
-      title="予定を追加する"
+      title={isEditing ? "予定を編集" : "予定を追加する"}
       footer={
         <>
+          {isEditing &&
+            /*
+             * 予定の削除は取り消せない。一覧から一発で消せると、押し間違いで
+             * 会議や視察の予定が黙って消えるので、その場で2段階に分ける。
+             */
+            (confirmingDelete ? (
+              <button onClick={handleDelete} className="mr-auto px-3 py-2 font-bold text-error">
+                本当に削除する
+              </button>
+            ) : (
+              <button
+                onClick={() => setConfirmingDelete(true)}
+                className="mr-auto px-3 py-2 font-semibold text-error"
+              >
+                削除
+              </button>
+            ))}
           <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
             キャンセル
           </button>
           <button
             onClick={handleSave}
-            disabled={!isValidRange || !title.trim()}
+            disabled={!title.trim()}
             className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
           >
             保存
@@ -140,8 +240,15 @@ export function AddScheduleDialog({
               type="button"
               onClick={() => {
                 setScheduleType(opt.value);
-                // タイトル未入力、または他の特別種別のラベルのままなら、種別名で埋める
-                // （投票日・公示日はタイトルを打たずに素早く登録できるようにするため）。
+                /*
+                 * タイトル未入力、または他の特別種別のラベルのままなら、種別名で埋める
+                 * （投票日・公示日はタイトルを打たずに素早く登録できるようにするため）。
+                 *
+                 * 編集中はやらない。既に付いているタイトルを勝手に消したり
+                 * 書き換えたりしてしまうため（「投票日」の予定を通常の予定へ
+                 * 戻すと、タイトルが空になって保存もできなくなっていた）。
+                 */
+                if (isEditing) return;
                 const prevLabels = scheduleTypeOptions.map((o) => o.label);
                 if (!title.trim() || prevLabels.includes(title.trim())) {
                   setTitle(opt.value ? opt.label : "");
@@ -193,11 +300,7 @@ export function AddScheduleDialog({
         <span className="pb-3 text-text-secondary">→</span>
         <label className="flex-1">
           <span className="mb-1 block text-xs text-text-secondary">終了</span>
-          <div
-            className={`flex h-11 items-center gap-1.5 rounded-input bg-neutral-gray px-2.5 ${
-              !isValidRange ? "ring-2 ring-error" : ""
-            }`}
-          >
+          <div className="flex h-11 items-center gap-1.5 rounded-input bg-neutral-gray px-2.5">
             <Clock size={16} className="text-primary-blue" />
             <input
               type="time"
@@ -208,7 +311,7 @@ export function AddScheduleDialog({
           </div>
         </label>
       </div>
-      {!isValidRange && <p className="text-xs text-error">終了は開始より後の時刻にしてください</p>}
+      {crossesMidnight && <p className="text-xs text-text-secondary">終了は翌日として扱います</p>}
 
       <div className="flex gap-2">
         {durationPresets.map((preset) => {

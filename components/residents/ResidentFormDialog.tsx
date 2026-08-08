@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, MapPin } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
@@ -41,6 +41,13 @@ export function ResidentFormDialog({
   const [memo, setMemo] = useState("");
   const [supportLevel, setSupportLevel] = useState<ResidentSupportLevel>("neutral");
   const [locating, setLocating] = useState(false);
+  /*
+   * 住所→座標の問い合わせは1〜3秒かかる。その間にキャンセルされても await から
+   * 戻ってきた続きは走るため、印を持たせて書き込みを取りやめる。放置すると、
+   * 取り消したはずの住所が保存されたり、直後に開いた追加フォームが勝手に
+   * 閉じたりする。
+   */
+  const saveGenerationRef = useRef(0);
 
   // 開くたびに、追加なら空・編集なら現在値でフォームを初期化する
   // （このリポジトリで一貫して使っている「前回値との比較」パターン）。
@@ -58,6 +65,7 @@ export function ResidentFormDialog({
 
   async function save() {
     if (!name.trim()) return;
+    const generation = ++saveGenerationRef.current;
     const trimmedAddress = address.trim();
 
     /*
@@ -73,6 +81,8 @@ export function ResidentFormDialog({
       } else {
         setLocating(true);
         const result = await geocodeAddress(trimmedAddress);
+        // 待っている間にキャンセル・再操作されていたら、この保存は捨てる
+        if (generation !== saveGenerationRef.current) return;
         setLocating(false);
         if (result) {
           located = { latitude: result.latitude, longitude: result.longitude };
@@ -117,6 +127,9 @@ export function ResidentFormDialog({
   }
 
   function handleDelete() {
+    // 問い合わせ中の保存があれば無効にする
+    saveGenerationRef.current += 1;
+    setLocating(false);
     if (!editingResident) return;
     removeResident(editingResident.id);
     onOpenChange(false);
@@ -134,7 +147,15 @@ export function ResidentFormDialog({
               削除
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button
+            onClick={() => {
+              // 問い合わせ中の保存を無効にしてから閉じる
+              saveGenerationRef.current += 1;
+              setLocating(false);
+              onOpenChange(false);
+            }}
+            className="px-3 py-2 text-text-secondary"
+          >
             キャンセル
           </button>
           <button

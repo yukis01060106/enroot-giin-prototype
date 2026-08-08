@@ -19,6 +19,9 @@ export default function CalendarPage() {
   const [focusedMonth, setFocusedMonth] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState(() => new Date());
   const [dialogOpen, setDialogOpen] = useState(false);
+  /** 編集中の予定のID。null なら新規追加。ストアから都度引き直す。 */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingSchedule = editingId ? (schedules.find((s) => s.id === editingId) ?? null) : null;
 
   const selectedSchedules = useMemo(
     () =>
@@ -72,7 +75,15 @@ export default function CalendarPage() {
                   <p className="font-bold text-brand-green">{formatHM(new Date(s.startAt))}</p>
                   {s.endAt && <p className="text-xs text-text-secondary">〜{formatHM(new Date(s.endAt))}</p>}
                 </div>
-                <div className="min-w-0 flex-1">
+                {/* 予定そのものを押すと編集に入る（時間を間違えたときに入れ直さずに直せる） */}
+                <button
+                  onClick={() => {
+                    setEditingId(s.id);
+                    setDialogOpen(true);
+                  }}
+                  aria-label={`${s.title} を編集`}
+                  className="min-w-0 flex-1 text-left"
+                >
                   <div className="flex items-center gap-1.5">
                     <p className="truncate">{s.title}</p>
                     {s.scheduleType && (
@@ -88,7 +99,7 @@ export default function CalendarPage() {
                       {s.location}
                     </p>
                   )}
-                </div>
+                </button>
                 {s.meetingUrl && (
                   <button
                     onClick={() => window.open(s.meetingUrl, "_blank", "noopener,noreferrer")}
@@ -107,14 +118,25 @@ export default function CalendarPage() {
       </div>
 
       <button
-        onClick={() => setDialogOpen(true)}
+        onClick={() => {
+          setEditingId(null);
+          setDialogOpen(true);
+        }}
         className="absolute bottom-5 right-5 flex h-14 items-center gap-2 rounded-full bg-brand-green px-5 font-bold text-white shadow-raised"
       >
         <Plus size={20} />
         予定を追加する
       </button>
 
-      <AddScheduleDialog open={dialogOpen} onOpenChange={setDialogOpen} selectedDay={selectedDay} />
+      <AddScheduleDialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) setEditingId(null);
+        }}
+        selectedDay={selectedDay}
+        editingSchedule={editingSchedule}
+      />
     </div>
   );
 }

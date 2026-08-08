@@ -195,6 +195,35 @@ console.log("\n2. ログイン");
   await context.close();
 }
 
+// ログイン済みでもログイン画面に辿り着けること
+{
+  /*
+   * 端末を貸したり引き継いだりすると前の議員のセッションが残る。そこから
+   * 機械的にアプリへ送り返すと、次の議員はログイン画面に辿り着けず、
+   * 前の議員のアカウント（住民の相談内容つき）にそのまま入ってしまう。
+   */
+  const { context, page } = await newSession(loggedInState());
+  await page.goto(`${origin}/login/`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(600);
+
+  if (pathOf(page) !== "/login") {
+    fail(`ログイン済みだとログイン画面に留まれない（現在地 ${pathOf(page)}）`);
+  } else {
+    pass("ログイン済みでもログイン画面を開ける");
+  }
+
+  const switchButton = page.getByRole("button", { name: "別のアカウントでログイン" });
+  if (!(await switchButton.isVisible().catch(() => false))) {
+    fail("ログイン画面に「別のアカウントでログイン」が無い（前の議員のセッションから抜けられない）");
+  } else {
+    await switchButton.click();
+    await page.waitForTimeout(400);
+    if ((await readState(page)).isAuthenticated !== false) fail("「別のアカウントでログイン」でログアウトされない");
+    else pass("「別のアカウントでログイン」で前のセッションから抜けられる");
+  }
+  await context.close();
+}
+
 // ===========================================================================
 // 3. アカウント作成と招待リンク
 // ===========================================================================

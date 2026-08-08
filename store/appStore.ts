@@ -202,6 +202,13 @@ interface AppState {
   /** ねっこの会の次回開催（ISO日時）への参加登録。日時ごとに管理するので、開催が終われば自然に未登録へ戻る。 */
   nekkoRsvpFor: string | null;
   setNekkoRsvp: (dateIso: string | null) => void;
+  /**
+   * 参加登録に伴ってカレンダーへ入れた予定のID。
+   * 予定を編集できるようになったため、タイトルと開始時刻で引き当てる方式では
+   * 一度でも直された時点で見失い、取り消しても予定だけ残ってしまう。
+   */
+  nekkoScheduleId: string | null;
+  setNekkoScheduleId: (id: string | null) => void;
 
   /**
    * ログイン済みかどうか。
@@ -269,14 +276,33 @@ interface AppState {
     categories: RecordCategory[];
     aiConfidence?: number;
     photoUrl?: string;
+    /** 相談の相手。人物詳細の「関連する相談」に出る。 */
+    relatedPersonId?: string;
   }) => void;
+  /**
+   * 記録を人物に紐付ける／外す（null で解除）。
+   *
+   * これまで relatedPersonId を後から設定する手段が無く、人物詳細の
+   * 「関連する相談」はサンプルの1件を除いて永久に空だった。
+   */
+  setRecordRelatedPerson: (recordId: string, personId: string | null) => void;
   addSchedule: (params: {
     title: string;
     location?: string;
     startAt: string;
     endAt?: string;
     scheduleType?: ScheduleSpecialType;
-  }) => void;
+  }) => ScheduleModel;
+  updateSchedule: (
+    id: string,
+    params: {
+      title?: string;
+      location?: string;
+      startAt?: string;
+      endAt?: string | null;
+      scheduleType?: ScheduleSpecialType | null;
+    }
+  ) => void;
   removeSchedule: (id: string) => void;
   addMeeting: (params: {
     title: string;
@@ -286,6 +312,14 @@ interface AppState {
   }) => ScheduleModel;
   addTodo: (params: { title: string; dueDate?: string; priority?: TodoPriority }) => void;
   toggleTodo: (id: string) => void;
+  /**
+   * ToDoを完了にする（すでに完了なら何もしない）。
+   *
+   * 秘書チャットの確認チップ用。toggleTodo だと、別の画面で先に完了にした
+   * ToDoのチップを押したときに未完了へ戻してしまう（会話履歴が永続化された
+   * ことで、古いチップが残り続けるようになったため現実に起こる）。
+   */
+  completeTodo: (id: string) => void;
   updateTodo: (id: string, params: { title?: string; dueDate?: string | null; priority?: TodoPriority }) => void;
   removeTodo: (id: string) => void;
   addBenchmarkAccount: (params: {
@@ -408,6 +442,7 @@ function emptyAccountState() {
     onboardingComplete: false,
     hasOpenedHome: false,
     nekkoRsvpFor: null,
+    nekkoScheduleId: null,
     specialSchedules: [] as ScheduleModel[],
     weeklyCountsWeekStart: currentWeekStart(),
     activeInviteCode: null,
@@ -860,6 +895,8 @@ export const useAppStore = create<AppState>()(
 
       nekkoRsvpFor: null,
       setNekkoRsvp: (dateIso) => set({ nekkoRsvpFor: dateIso }),
+      nekkoScheduleId: null,
+      setNekkoScheduleId: (id) => set({ nekkoScheduleId: id }),
 
       updateProfile: (update) =>
         set((state) => ({ profile: update(state.profile) })),
@@ -886,7 +923,7 @@ export const useAppStore = create<AppState>()(
             : {}
         ),
 
-      addRecord: ({ content, categories, aiConfidence, photoUrl }) => {
+      addRecord: ({ content, categories, aiConfidence, photoUrl, relatedPersonId }) => {
         const now = new Date();
         const id = `r_${now.getTime()}`;
         const record: RecordModel = {
@@ -895,6 +932,7 @@ export const useAppStore = create<AppState>()(
           categories,
           aiConfidence,
           photoUrl,
+          relatedPersonId,
           tags: [],
           consultationStatus: "none",
           createdAt: now.toISOString(),
@@ -932,12 +970,38 @@ export const useAppStore = create<AppState>()(
       // 投票日・公示日をspecialSchedulesへ二重に書く処理は撤去した。
       // schedules自体が永続化されるようになり、退避先を持つ意味が無くなったため
       // （specialSchedulesはv0データの引き継ぎ専用フィールドとして残っている）。
-      addSchedule: ({ title, location, startAt, endAt, scheduleType }) =>
+      addSchedule: ({ title, location, startAt, endAt, scheduleType }) => {
+        const schedule: ScheduleModel = {
+          id: `manual_s_${Date.now()}`,
+          title,
+          location,
+          startAt,
+          endAt,
+          scheduleType,
+        };
+        set((state) => ({ schedules: [...state.schedules, schedule] }));
+        // 呼び出し側が後からこの予定を追える（IDで）ようにして返す。
+        // ねっこの会のように「登録した予定を後で取り消す」用途があり、
+        // タイトルと開始時刻で引き当てる方式だと編集された途端に見失う。
+        return schedule;
+      },
+
+      updateSchedule: (id, params) =>
         set((state) => ({
-          schedules: [
-            ...state.schedules,
-            { id: `manual_s_${Date.now()}`, title, location, startAt, endAt, scheduleType },
-          ],
+          schedules: state.schedules.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  ...(params.title !== undefined && { title: params.title }),
+                  // 空文字は「消す」の意味。未指定（undefined）と区別する
+                  ...(params.location !== undefined && { location: params.location || undefined }),
+                  ...(params.startAt !== undefined && { startAt: params.startAt }),
+                  ...(params.endAt !== undefined && { endAt: params.endAt ?? undefined }),
+                  // 投票日・公示日から通常の予定へ戻せるよう、null を受け付ける
+                  ...(params.scheduleType !== undefined && { scheduleType: params.scheduleType ?? undefined }),
+                }
+              : s
+          ),
         })),
 
       removeSchedule: (id) =>
@@ -962,6 +1026,15 @@ export const useAppStore = create<AppState>()(
             ...state.todos,
             { id: `manual_t_${Date.now()}`, title, dueDate, isCompleted: false, priority: priority ?? "medium" },
           ],
+        })),
+
+      completeTodo: (id) =>
+        set((state) => ({
+          todos: state.todos.map((t) =>
+            t.id === id && !t.isCompleted
+              ? { ...t, isCompleted: true, completedAt: new Date().toISOString() }
+              : t
+          ),
         })),
 
       toggleTodo: (id) =>
@@ -1020,6 +1093,13 @@ export const useAppStore = create<AppState>()(
       removeGikaiTemplate: (id) =>
         set((state) => ({
           gikaiTemplates: state.gikaiTemplates.filter((t) => t.id !== id),
+        })),
+
+      setRecordRelatedPerson: (recordId, personId) =>
+        set((state) => ({
+          records: state.records.map((r) =>
+            r.id === recordId ? { ...r, relatedPersonId: personId ?? undefined } : r
+          ),
         })),
 
       updateConsultationStatus: (recordId, status) =>
@@ -1304,6 +1384,7 @@ export const useAppStore = create<AppState>()(
         defaultMeetingProvider: state.defaultMeetingProvider,
         defaultMeetingDurationMin: state.defaultMeetingDurationMin,
         nekkoRsvpFor: state.nekkoRsvpFor,
+        nekkoScheduleId: state.nekkoScheduleId,
         specialSchedules: state.specialSchedules,
         dataSeeded: state.dataSeeded,
         isAuthenticated: state.isAuthenticated,

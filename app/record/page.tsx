@@ -11,6 +11,7 @@ import { classify } from "@/lib/aiClassificationService";
 import { recordCategoryLabels, type RecordCategory } from "@/types/models";
 import { showToast } from "@/lib/notReady";
 import { fileToDownscaledDataUrl, DOCUMENT_PHOTO_OPTIONS } from "@/lib/imageDataUrl";
+import { PersonPicker } from "@/components/contacts/PersonPicker";
 
 const mockTranscripts = [
   "本町一丁目の道路に陥没があるとの相談を受けた。道路課に連絡が必要。",
@@ -41,6 +42,8 @@ function RecordFlowInner() {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<RecordCategory>>(new Set());
   const [confidence, setConfidence] = useState<number | undefined>(undefined);
+  // 「誰の相談か」。人物詳細の「関連する相談」に出るようにするため、記録するその場で選ぶ
+  const [relatedPersonId, setRelatedPersonId] = useState<string | null>(null);
 
   function proceedToClassification(text: string) {
     const trimmed = text.trim();
@@ -54,7 +57,13 @@ function RecordFlowInner() {
 
   function save() {
     if (selected.size === 0) return;
-    addRecord({ content, categories: [...selected], aiConfidence: confidence, photoUrl: photoUrl ?? undefined });
+    addRecord({
+      content,
+      categories: [...selected],
+      aiConfidence: confidence,
+      photoUrl: photoUrl ?? undefined,
+      relatedPersonId: relatedPersonId ?? undefined,
+    });
     router.push("/");
     showToast("できました！記録を保存しました。");
   }
@@ -96,6 +105,8 @@ function RecordFlowInner() {
             })
           }
           onSave={save}
+          relatedPersonId={relatedPersonId}
+          onSelectPerson={setRelatedPersonId}
         />
       )}
     </div>
@@ -276,12 +287,16 @@ function ClassificationStep({
   selected,
   onToggle,
   onSave,
+  relatedPersonId,
+  onSelectPerson,
 }: {
   content: string;
   photoUrl: string | null;
   selected: Set<RecordCategory>;
   onToggle: (cat: RecordCategory) => void;
   onSave: () => void;
+  relatedPersonId: string | null;
+  onSelectPerson: (personId: string | null) => void;
 }) {
   return (
     <div className="flex flex-1 flex-col p-4">
@@ -311,6 +326,11 @@ function ClassificationStep({
           );
         })}
       </div>
+
+      <div className="mt-4">
+        <PersonPicker selectedId={relatedPersonId} onSelect={onSelectPerson} />
+      </div>
+
       <div className="flex-1" />
       <button
         onClick={onSave}

@@ -71,6 +71,13 @@ export default function SettingsPage() {
       postDrafts: state.postDrafts,
       benchmarkAccounts: state.benchmarkAccounts,
       gikaiTemplates: state.gikaiTemplates,
+      /*
+       * アカウント削除の案内で「必要なデータは先にエクスポートを」と伝えている
+       * 以上、削除で消えるものはすべて含める必要がある。町民（戸別訪問の履歴を
+       * 含む）が漏れていると、案内どおりに保存した議員のデータが取り戻せない。
+       */
+      residents: state.residents,
+      secretaryMessages: state.secretaryMessages,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);

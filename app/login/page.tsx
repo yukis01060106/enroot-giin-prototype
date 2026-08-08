@@ -21,6 +21,9 @@ import { showNotReady } from "@/lib/notReady";
 export default function LoginPage() {
   const router = useRouter();
   const login = useAppStore((s) => s.login);
+  const logout = useAppStore((s) => s.logout);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const authEmail = useAppStore((s) => s.authEmail);
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
 
   const [email, setEmail] = useState("");
@@ -46,6 +49,35 @@ export default function LoginPage() {
 
       <form onSubmit={submit} className="content-form -mt-6 flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
         <h2 className="text-lg font-bold">ログイン</h2>
+
+        {/*
+          端末を貸したり引き継いだりすると前の議員のセッションが残っている。
+          そのままアプリへ送り返すと次の議員が前の議員のアカウント（住民の相談
+          内容つき）に入ってしまうため、ここで選ばせる。
+        */}
+        {isAuthenticated && (
+          <div className="flex flex-col gap-2 rounded-input bg-primary-blue/10 p-3 text-sm">
+            <p className="leading-relaxed text-primary-blue">
+              現在 {authEmail ?? "別のアカウント"} でログイン中です。
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => router.replace(onboardingComplete ? "/" : "/onboarding")}
+                className="h-tap-target flex-1 rounded-input border border-primary-blue font-semibold text-primary-blue"
+              >
+                このまま続ける
+              </button>
+              <button
+                type="button"
+                onClick={() => logout()}
+                className="h-tap-target flex-1 rounded-input bg-primary-blue font-semibold text-white"
+              >
+                別のアカウントでログイン
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex items-start gap-2 rounded-input bg-warning/10 p-3 text-sm text-warning">
           <FlaskConical size={16} className="mt-0.5 shrink-0" />
