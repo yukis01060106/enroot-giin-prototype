@@ -30,6 +30,34 @@ const DEFAULT_PRESET_PERSON_TAGS = ["町内会", "PTA", "商工会", "後援会"
 /** AI秘書チャットで保持する会話の上限件数（超えた分は古い方から捨てる）。 */
 const MAX_SECRETARY_MESSAGES = 200;
 
+/** 自動ログアウトまでの既定の分数。設定画面から変更できる。 */
+export const DEFAULT_AUTO_LOGOUT_MINUTES = 15;
+/** 設定画面に出す自動ログアウトの選択肢（null は無効）。 */
+export const autoLogoutOptions: { label: string; value: number | null }[] = [
+  { label: "5分", value: 5 },
+  { label: "15分", value: 15 },
+  { label: "30分", value: 30 },
+  { label: "60分", value: 60 },
+  { label: "しない", value: null },
+];
+
+/**
+ * 招待コードを作る。
+ *
+ * 紙やLINEで口頭・手打ちされる可能性があるため、見間違えやすい文字
+ * （0/O、1/I/L）を除いた英数字から選ぶ。本実装ではサーバー側で発行・検証する。
+ */
+function generateInviteCode(): string {
+  const alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  const bytes =
+    typeof crypto !== "undefined" && crypto.getRandomValues
+      ? crypto.getRandomValues(new Uint32Array(12))
+      : Array.from({ length: 12 }, () => Math.floor(Math.random() * 0xffffffff));
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  // 4文字ずつ区切って読み上げ・書き写しをしやすくする
+  return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8, 12).join("")}`;
+}
+
 /**
  * 「今週のSNS発信」の集計対象となる週の開始日（月曜0時）をYYYY-MM-DDで返す。
  *
@@ -141,6 +169,49 @@ interface AppState {
   /** ねっこの会の次回開催（ISO日時）への参加登録。日時ごとに管理するので、開催が終われば自然に未登録へ戻る。 */
   nekkoRsvpFor: string | null;
   setNekkoRsvp: (dateIso: string | null) => void;
+
+  /**
+   * ログイン済みかどうか。
+   *
+   * 認証はまだ本物ではなく、入力内容の検証もサーバーとの通信も行わない
+   * 「見た目のモック」（Supabase Auth へ差し替えるまでの仮置き）。それでも
+   * 状態としては持つ必要がある。ログアウト・自動ログアウト・アカウント削除が
+   * 「ログイン画面に戻る」という形で成立しないと、画面だけ作っても動作を
+   * 確かめられないため。
+   */
+  isAuthenticated: boolean;
+  /** ログインの完了。メールアドレスは表示用に控えるだけで検証はしない。 */
+  login: (params: { email: string }) => void;
+  logout: () => void;
+  /**
+   * 新規アカウントの作成。
+   *
+   * ログアウトしてもこの端末のデータは残す仕様なので、別の議員が同じ端末で
+   * 登録したときに前の議員の名刺・相談記録・経費をそのまま引き継いでしまう。
+   * 新規作成は必ず空から始める。
+   */
+  startNewAccount: (params: { email: string; displayName: string }) => void;
+  /** ログイン中のメールアドレス（表示用）。 */
+  authEmail: string | null;
+
+  /**
+   * 無操作が続いたときに自動ログアウトするまでの分数。null は無効。
+   * 市役所や会議場で端末を置き忘れたときの備え。
+   */
+  autoLogoutMinutes: number | null;
+  setAutoLogoutMinutes: (minutes: number | null) => void;
+  /** 最後に操作した時刻（ISO 8601）。アプリを閉じている間の経過も判定に使う。 */
+  lastActiveAt: string | null;
+  markActive: () => void;
+
+  /**
+   * 発行済みの招待コード。他の議員に配るためのもの。
+   *
+   * 認証がモックのうちはコードの検証まではしない（登録画面に受け取った
+   * コードを表示するところまで）。本実装では発行・検証ともサーバー側へ移す。
+   */
+  activeInviteCode: string | null;
+  issueInviteCode: () => string;
 
   /**
    * Flutter版 main.dart が SharedPreferences から同期読みしていた2つのフラグ。
@@ -276,6 +347,30 @@ function emptyData() {
     weeklyFacebookCount: 0,
     weeklyLineCount: 0,
     profile: defaultProfile,
+  };
+}
+
+/**
+ * 業務データも設定も持たない、まっさらなアカウントの状態。
+ *
+ * アカウント削除と新規アカウント作成の両方で使う。どちらも「この端末に残って
+ * いる前のアカウントの内容を一切引き継がない」ことが要点で、片方だけ消し漏れる
+ * と別の議員の名刺や相談記録がそのまま見えてしまう。
+ */
+function emptyAccountState() {
+  return {
+    ...emptyData(),
+    presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
+    planTier: "free" as PlanTier,
+    defaultMeetingProvider: "google_meet" as const,
+    defaultMeetingDurationMin: 30,
+    onboardingComplete: false,
+    hasOpenedHome: false,
+    nekkoRsvpFor: null,
+    specialSchedules: [] as ScheduleModel[],
+    weeklyCountsWeekStart: currentWeekStart(),
+    activeInviteCode: null,
+    autoLogoutMinutes: DEFAULT_AUTO_LOGOUT_MINUTES,
   };
 }
 
@@ -549,6 +644,52 @@ export const useAppStore = create<AppState>()(
           if (state.weeklyCountsWeekStart === thisWeek) return {};
           return { weeklyFacebookCount: 0, weeklyLineCount: 0, weeklyCountsWeekStart: thisWeek };
         }),
+      /*
+       * 認証はモックだが、状態は本物として持つ。入力内容の検証をしないだけで、
+       * 「ログインしていない間はアプリに入れない」「ログアウトすると戻される」は
+       * 実際に成立させる（Supabase Auth へ差し替えるとき、置き換わるのは
+       * login() の中身と検証の有無だけで済む）。
+       */
+      isAuthenticated: false,
+      authEmail: null,
+      login: ({ email }) =>
+        set({ isAuthenticated: true, authEmail: email || null, lastActiveAt: new Date().toISOString() }),
+      logout: () => set({ isAuthenticated: false, lastActiveAt: null }),
+
+      startNewAccount: ({ email, displayName }) =>
+        set(() => ({
+          ...emptyAccountState(),
+          profile: { ...defaultProfile, displayName },
+          isAuthenticated: true,
+          authEmail: email || null,
+          lastActiveAt: new Date().toISOString(),
+          /*
+           * 新しいアカウントなので、サンプルデータは入れずに空から始める
+           * （前の議員のデータを引き継がないことが先。デモ用のサンプルが
+           * 欲しい場合はログイン側から入る）。
+           */
+          dataSeeded: true,
+        })),
+
+      autoLogoutMinutes: DEFAULT_AUTO_LOGOUT_MINUTES,
+      /*
+       * 最終操作時刻も一緒に更新する。「しない」にしている間は操作を記録して
+       * いないため、そのまま「15分」に戻すと何時間も前の記録と比べられ、
+       * 選んだ瞬間にログアウトさせられてしまう。設定を変えた行為そのものが
+       * 直前の操作なので、ここで今の時刻にしておく。
+       */
+      setAutoLogoutMinutes: (minutes) =>
+        set({ autoLogoutMinutes: minutes, lastActiveAt: new Date().toISOString() }),
+      lastActiveAt: null,
+      markActive: () => set({ lastActiveAt: new Date().toISOString() }),
+
+      activeInviteCode: null,
+      issueInviteCode: () => {
+        const code = generateInviteCode();
+        set({ activeInviteCode: code });
+        return code;
+      },
+
       onboardingComplete: false,
       hasOpenedHome: false,
       completeOnboarding: () => set({ onboardingComplete: true }),
@@ -579,16 +720,11 @@ export const useAppStore = create<AppState>()(
       // そのまま維持される（emptyData()はデータフィールドのみを返す設計）。
       resetAllData: () =>
         set(() => ({
-          ...emptyData(),
-          presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
-          planTier: "free",
-          defaultMeetingProvider: "google_meet",
-          defaultMeetingDurationMin: 30,
-          onboardingComplete: false,
-          hasOpenedHome: false,
-          nekkoRsvpFor: null,
-          specialSchedules: [],
-          weeklyCountsWeekStart: currentWeekStart(),
+          ...emptyAccountState(),
+          // アカウントごと消すので、ログイン状態も当然そろって消える
+          isAuthenticated: false,
+          authEmail: null,
+          lastActiveAt: null,
           /*
            * 「サンプル投入済み」の印だけは残す。ここを false に戻したり、
            * localStorage のキーごと消したりすると、次回起動が初回と判定されて
@@ -983,6 +1119,11 @@ export const useAppStore = create<AppState>()(
         nekkoRsvpFor: state.nekkoRsvpFor,
         specialSchedules: state.specialSchedules,
         dataSeeded: state.dataSeeded,
+        isAuthenticated: state.isAuthenticated,
+        authEmail: state.authEmail,
+        autoLogoutMinutes: state.autoLogoutMinutes,
+        lastActiveAt: state.lastActiveAt,
+        activeInviteCode: state.activeInviteCode,
         // ここから下が今回追加した業務データ本体
         persons: state.persons,
         records: state.records,

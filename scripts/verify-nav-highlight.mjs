@@ -148,7 +148,11 @@ async function newContext(width) {
   await context.addInitScript(() => {
     window.localStorage.setItem(
       "enroot-app-storage",
-      JSON.stringify({ state: { onboardingComplete: true, hasOpenedHome: true }, version: 0 })
+      JSON.stringify({
+        // ログインが要るようになったので、認証済みの状態から始める
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null },
+        version: 1,
+      })
     );
   });
   return context;

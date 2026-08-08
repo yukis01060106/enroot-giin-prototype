@@ -92,7 +92,11 @@ async function newContext(width) {
   await context.addInitScript(() => {
     window.localStorage.setItem(
       "enroot-app-storage",
-      JSON.stringify({ state: { onboardingComplete: true, hasOpenedHome: true }, version: 0 })
+      JSON.stringify({
+        // ログインが要るようになったので、認証済みの状態から始める
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null },
+        version: 1,
+      })
     );
   });
   return context;
@@ -124,10 +128,22 @@ console.log(`  1024px未満(${mobileWidths.join("/")}px): 検査完了`);
   const context = await newContext(1440);
   const page = await context.newPage();
   /*
-   * onboardingComplete:true の初期値を消してから開く。完了済みの状態だと
-   * (tabs)側へ弾かれる可能性があり、オンボーディング画面自体を検査できない。
+   * オンボーディング未完了の状態に差し替えてから開く。完了済みだと(tabs)側へ
+   * 弾かれる可能性があり、オンボーディング画面自体を検査できない。
+   *
+   * ストレージごと消してしまうとログインもしていない扱いになり、AuthGateに
+   * /login へ送られてしまうので、ログイン済みのままオンボーディングだけ
+   * 未完了にする。
    */
-  await page.addInitScript(() => window.localStorage.removeItem("enroot-app-storage"));
+  await page.addInitScript(() =>
+    window.localStorage.setItem(
+      "enroot-app-storage",
+      JSON.stringify({
+        state: { onboardingComplete: false, hasOpenedHome: false, isAuthenticated: true, autoLogoutMinutes: null },
+        version: 1,
+      })
+    )
+  );
   await page.goto(`${origin}/onboarding/`, { waitUntil: "networkidle" });
 
   if (await page.locator(sidebarSel).isVisible()) {

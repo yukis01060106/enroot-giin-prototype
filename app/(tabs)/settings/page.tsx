@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ChevronRight, Info, Loader2, X, Plus } from "lucide-react";
-import { useAppStore, planLimits, planTierLabels } from "@/store/appStore";
+import { useAppStore, planLimits, planTierLabels, autoLogoutOptions } from "@/store/appStore";
 import { googleCalendarService, useGoogleCalendarConnection } from "@/lib/googleCalendarService";
 import { showNotReady, showToast } from "@/lib/notReady";
 import { SettingsSection, SettingsRow } from "@/components/settings/SettingsSection";
@@ -24,6 +24,11 @@ export default function SettingsPage() {
   const planTier = useAppStore((s) => s.planTier);
   const limits = planLimits[planTier];
   const resetAllData = useAppStore((s) => s.resetAllData);
+  const logout = useAppStore((s) => s.logout);
+  const authEmail = useAppStore((s) => s.authEmail);
+  const autoLogoutMinutes = useAppStore((s) => s.autoLogoutMinutes);
+  const setAutoLogoutMinutes = useAppStore((s) => s.setAutoLogoutMinutes);
+  const [autoLogoutDialogOpen, setAutoLogoutDialogOpen] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   /*
@@ -82,14 +87,17 @@ export default function SettingsPage() {
     setDeleteConfirmText("");
   }
 
+  function confirmLogout() {
+    setLogoutDialogOpen(false);
+    logout();
+    router.replace("/login");
+  }
+
   function confirmDeleteAccount() {
     closeDeleteDialogs();
+    // resetAllData がログイン状態も落とすので、行き先はログイン画面になる
     resetAllData();
-    /*
-     * 削除後はオンボーディング（美咲のチャット）からやり直す。
-     * バッチ3でログイン画面を追加したら、遷移先をそちらへ差し替える。
-     */
-    router.replace("/onboarding");
+    router.replace("/login");
   }
 
   return (
@@ -291,7 +299,25 @@ export default function SettingsPage() {
           />
         </SettingsSection>
 
+        <SettingsSection title="セキュリティ">
+          <SettingsRow
+            title="自動ログアウト"
+            subtitle="操作しないまま一定時間が経つとログアウトします"
+            trailing={
+              <span>{autoLogoutOptions.find((o) => o.value === autoLogoutMinutes)?.label ?? "15分"}</span>
+            }
+            onClick={() => setAutoLogoutDialogOpen(true)}
+          />
+          <SettingsRow
+            title="議員を招待する"
+            subtitle="招待リンクを発行して他の議員に配る"
+            trailing={<ChevronRight size={20} className="text-text-secondary" />}
+            onClick={() => router.push("/settings/invite")}
+          />
+        </SettingsSection>
+
         <SettingsSection title="アカウント">
+          {authEmail && <SettingsRow title="メールアドレス" trailing={<span>{authEmail}</span>} />}
           <SettingsRow title="パスワード変更" onClick={() => router.push("/settings/password")} />
           <SettingsRow title="データエクスポート" subtitle="記録・名刺・経費等をJSONで保存" onClick={exportData} />
           <SettingsRow title="ログアウト" onClick={() => setLogoutDialogOpen(true)} />
@@ -310,14 +336,55 @@ export default function SettingsPage() {
         onOpenChange={setLogoutDialogOpen}
         title="ログアウト"
         footer={
-          <button onClick={() => setLogoutDialogOpen(false)} className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white">
+          <>
+            <button onClick={() => setLogoutDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+              キャンセル
+            </button>
+            <button
+              onClick={confirmLogout}
+              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white"
+            >
+              ログアウトする
+            </button>
+          </>
+        }
+      >
+        <p className="leading-relaxed">
+          ログアウトしてもこの端末に保存された記録・名刺・経費は消えません。次回ログインすればそのまま続きから使えます。
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={autoLogoutDialogOpen}
+        onOpenChange={setAutoLogoutDialogOpen}
+        title="自動ログアウト"
+        footer={
+          <button onClick={() => setAutoLogoutDialogOpen(false)} className="px-3 py-2 text-text-secondary">
             閉じる
           </button>
         }
       >
-        <p className="leading-relaxed">
-          このプロトタイプはお一人でお使いいただく前提のため、ログイン機能はありません。実際のサービスでは、ここからログアウトできるようになります。
+        <p className="text-sm leading-relaxed text-text-secondary">
+          市役所や会議場で端末を置いたまま離れたときの備えです。画面には住民の方の相談内容や連絡先が出ているため、短めをおすすめします。
         </p>
+        <div className="flex flex-wrap gap-2">
+          {autoLogoutOptions.map((option) => (
+            <button
+              key={option.label}
+              onClick={() => {
+                setAutoLogoutMinutes(option.value);
+                setAutoLogoutDialogOpen(false);
+              }}
+              className={`rounded-chip border px-4 py-2 font-semibold ${
+                autoLogoutMinutes === option.value
+                  ? "border-brand-green bg-brand-green/10 text-brand-green"
+                  : "border-neutral-gray text-text-secondary"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </Dialog>
 
       {/* 1段目：何が消えるのかを読ませる */}

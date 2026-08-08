@@ -99,6 +99,9 @@ await context.addInitScript(() => {
       state: {
         onboardingComplete: true,
         hasOpenedHome: true,
+        // ログインが要るようになったので、認証済みの状態から始める
+        isAuthenticated: true,
+        autoLogoutMinutes: null,
         profile: {
           displayName: "山田太郎",
           honorific: "先生",

@@ -107,6 +107,9 @@ async function openPostingEdit(profileOverrides) {
           state: {
             onboardingComplete: true,
             hasOpenedHome: true,
+            // ログインが要るようになったので、認証済みの状態から始める
+            isAuthenticated: true,
+            autoLogoutMinutes: null,
             // 選挙日の判定にサンプルの予定が混ざらないよう、業務データは空で投入済みにする
             dataSeeded: true,
             persons: [],
@@ -263,7 +266,10 @@ const NOTICE = "音声認識は未接続です";
       window.localStorage.setItem("enroot-verify-seeded", "1");
       window.localStorage.setItem(
         storageKey,
-        JSON.stringify({ state: { onboardingComplete: true, hasOpenedHome: true, profile }, version: 1 })
+        JSON.stringify({
+          state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, profile },
+          version: 1,
+        })
       );
     },
     { storageKey: STORAGE_KEY, profile: baseProfile }

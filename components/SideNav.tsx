@@ -11,9 +11,13 @@ import { navItems, isCurrentPath } from "@/components/navItems";
  * 1024px未満では常に非表示。スマホ・タブレット縦では従来どおり下部タブが
  * ナビを担い、この幅での見た目は1pxも変えない（verify:narrowで担保）。
  *
- * オンボーディング画面だけは出さない。まだアプリを使い始めていない段階で
- * 各機能への導線が見えていると、初期設定を飛ばして迷子になるため
- * （TabsLayoutが未完了時に/onboardingへ送り返す設計と揃える）。
+ * ログイン・アカウント作成・オンボーディングの各画面では出さない。まだアプリを
+ * 使い始めていない段階で各機能への導線が見えていると、初期設定を飛ばして迷子に
+ * なるため（AuthGate・TabsLayoutが未完了時に送り返す設計と揃える）。
+ *
+ * 判定にストアを使わずパス名だけで見ているのは、この部品が HydrationGate の
+ * 外側にあるため。localStorage の読み込み前後で結果が変わる値を参照すると
+ * ハイドレーションの不一致を招く。
  *
  * no-print を付けているのは、経費報告書・インボイスの印刷がPC幅から実行され、
  * 付けないと紙の左端に240pxのナビ帯が載って本文がその分狭くなるため。
@@ -24,7 +28,8 @@ export function SideNav() {
 
   // trailingSlash:true のため pathname は "/onboarding/" で返る。素の === だと
   // 一致せず、初期設定中もサイドバーが出てしまう（isCurrentPathで吸収する）。
-  if (isCurrentPath(pathname, "/onboarding")) return null;
+  const hiddenOn = ["/onboarding", "/login", "/signup"];
+  if (hiddenOn.some((path) => isCurrentPath(pathname, path))) return null;
 
   return (
     <nav

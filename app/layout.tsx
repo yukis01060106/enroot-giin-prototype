@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
+import { AuthGate } from "@/components/AuthGate";
+import { IdleLogout } from "@/components/IdleLogout";
 import { SideNav } from "@/components/SideNav";
 import { basePath, withBasePath } from "@/lib/basePath";
 import "./globals.css";
@@ -115,7 +117,17 @@ export default function RootLayout({
             data-testid="app-shell-content"
             className="app-shell-content app-shell-width min-w-0 flex-1 overflow-hidden"
           >
-            <HydrationGate>{children}</HydrationGate>
+            <HydrationGate>
+              {/*
+                ログインしていない間はアプリ本体に入れない。静的サイトなので
+                middlewareが使えず、オンボーディング判定と同じくクライアント側で
+                振り分ける（AuthGate内のコメント参照）。
+              */}
+              <AuthGate>
+                <IdleLogout />
+                {children}
+              </AuthGate>
+            </HydrationGate>
           </div>
         </div>
         <ToastHost />
