@@ -110,6 +110,7 @@ async function openPostingEdit(profileOverrides) {
             // ログインが要るようになったので、認証済みの状態から始める
             isAuthenticated: true,
             autoLogoutMinutes: null,
+            privacyNoticeAcknowledged: true,
             // 選挙日の判定にサンプルの予定が混ざらないよう、業務データは空で投入済みにする
             dataSeeded: true,
             persons: [],
@@ -267,7 +268,7 @@ const NOTICE = "音声認識は未接続です";
       window.localStorage.setItem(
         storageKey,
         JSON.stringify({
-          state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, profile },
+          state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true, profile },
           version: 1,
         })
       );

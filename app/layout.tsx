@@ -4,6 +4,8 @@ import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
 import { AuthGate } from "@/components/AuthGate";
 import { IdleLogout } from "@/components/IdleLogout";
+import { PrivacyNoticeDialog } from "@/components/PrivacyNoticeDialog";
+import { ScreenshotDeterrence } from "@/components/ScreenshotDeterrence";
 import { SideNav } from "@/components/SideNav";
 import { basePath, withBasePath } from "@/lib/basePath";
 import "./globals.css";
@@ -125,12 +127,18 @@ export default function RootLayout({
               */}
               <AuthGate>
                 <IdleLogout />
+                <PrivacyNoticeDialog />
                 {children}
               </AuthGate>
             </HydrationGate>
           </div>
         </div>
         <ToastHost />
+        {/*
+          スクショ・写り込みの抑止。ログイン画面も含めて常に効かせたいので
+          HydrationGate の外側に置く（ストアを読まないのでハイドレーションには影響しない）。
+        */}
+        <ScreenshotDeterrence />
       </body>
     </html>
   );

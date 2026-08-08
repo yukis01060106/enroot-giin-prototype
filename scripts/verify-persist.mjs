@@ -99,6 +99,7 @@ await context.addInitScript(
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
           autoLogoutMinutes: null,
+          privacyNoticeAcknowledged: true,
           profile: {
             displayName: "山田太郎",
             honorific: "先生",
@@ -357,6 +358,7 @@ await legacyContext.addInitScript(
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
           autoLogoutMinutes: null,
+          privacyNoticeAcknowledged: true,
           profile: {
             displayName: "山田太郎",
             honorific: "先生",
@@ -450,6 +452,7 @@ await staleContext.addInitScript(
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
           autoLogoutMinutes: null,
+          privacyNoticeAcknowledged: true,
           dataSeeded: true,
           persons: [],
           records: [],

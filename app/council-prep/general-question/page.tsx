@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import * as gikai from "@/lib/gikaiDraftMockService";
 import type { GikaiAnswerSimulation } from "@/lib/gikaiDraftMockService";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 const stepTitles = ["テーマ・ゴール設定", "情報収集", "構成提案", "草案生成", "想定答弁・再質問", "通告書出力"];
 const secretaryTips = [
@@ -87,6 +88,8 @@ export default function GeneralQuestionPage() {
       onNext={goNext}
       showAiDisclosureOnLastStep
     >
+      {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       {step === 0 && (
         <div className="flex flex-col gap-4">
           <div>

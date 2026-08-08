@@ -96,6 +96,7 @@ const loggedInState = (overrides = {}) => ({
   hasOpenedHome: true,
   dataSeeded: true,
   autoLogoutMinutes: 15,
+  privacyNoticeAcknowledged: true,
   lastActiveAt: new Date().toISOString(),
   persons: [{ id: "keep1", name: "残るべき名刺", tags: [], createdAt: new Date().toISOString() }],
   records: [],

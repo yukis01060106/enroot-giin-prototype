@@ -293,4 +293,64 @@
   .no-print {
     display: none !important;
   }
+
+  /*
+   * 印刷・PDF保存は「画面の内容をそのまま持ち出す」経路でもある。報告書と
+   * 請求書は印刷そのものが機能なので通し（PrintAllowed が html.print-allowed を
+   * 付ける）、それ以外の画面は本文を出さずに断りだけ印刷する。
+   *
+   * .app-frame だけでなく body の直下すべてを対象にする。ボトムシートや
+   * ダイアログ（Radix/Vaul）は body 直下のポータルへ描画されるため、
+   * .app-frame だけ隠しても人物詳細や相談履歴がそのまま印刷されてしまう。
+   */
+  html:not(.print-allowed) body > * {
+    display: none !important;
+  }
+  html:not(.print-allowed) body::after {
+    content: "この画面は印刷できません。住民の個人情報が含まれるためです。（報告書・請求書は各画面の印刷ボタンからご利用ください）";
+    display: block;
+    padding: 24px;
+    font-size: 14px;
+    line-height: 1.8;
+  }
+}
+
+/*
+ * スクリーンショット・画面の写り込みに対する抑止策（CSS側）。
+ *
+ * ブラウザからOSのスクリーンショットを禁止する方法は無いので、ここでやるのは
+ * 「うっかり持ち出される経路をふさぐ」ことに限られる。挙動を伴う部分（マスク・
+ * 右クリック・コピー・PrintScreen）は components/ScreenshotDeterrence.tsx。
+ */
+@layer base {
+  body {
+    /*
+     * 文字を選択してのコピー・ドラッグでの持ち出しを止める。
+     * 入力欄だけは通さないと文字入力・編集自体ができなくなる。
+     */
+    user-select: none;
+    -webkit-user-select: none;
+    /* iOS Safariの長押しメニュー（画像を保存・コピー）を出さない */
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  /*
+   * 招待コード・招待リンクのように「相手に渡すために取り出す」ことが目的の値は
+   * 選択できないと詰む。クリップボードAPIが使えない環境（社内LANのhttp配信等）
+   * では手で選ぶしか手段が無くなるため、明示的に許可する。
+   */
+  [data-copy-allowed] {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  /* 画像のドラッグ＆ドロップでの保存を止める */
+  img {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
 }

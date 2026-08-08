@@ -7,6 +7,7 @@ import { useAppStore, planTierLabels } from "@/store/appStore";
 import { planCatalog } from "@/lib/planCatalog";
 import { formatYen } from "@/lib/currencyFormat";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 type BillTo = "individual" | "council";
 
@@ -58,6 +59,8 @@ export default function InvoicePage() {
 
   return (
     <div className="flex h-full flex-col">
+      {/* 印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 bg-gradient-primary px-2 text-white">
         <div className="flex min-w-0 items-center gap-2">
           <button onClick={() => router.push("/settings/plan")} aria-label="戻る" className="shrink-0 rounded-full p-2">

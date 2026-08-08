@@ -101,7 +101,7 @@ for (const width of widths) {
       "enroot-app-storage",
       JSON.stringify({
         // ログインが要るようになったので、認証済みの状態から始める
-        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null },
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true },
         version: 1,
       })
     );

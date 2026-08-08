@@ -214,6 +214,13 @@ interface AppState {
   issueInviteCode: () => string;
 
   /**
+   * 「この画面には住民の個人情報が含まれます」の注意を一度でも見せたか。
+   * 毎回出すと読まれなくなるため、初回だけ表示する。
+   */
+  privacyNoticeAcknowledged: boolean;
+  acknowledgePrivacyNotice: () => void;
+
+  /**
    * Flutter版 main.dart が SharedPreferences から同期読みしていた2つのフラグ。
    * output:'export' はミドルウェア/サーバー側リダイレクトが使えないため、
    * クライアント側でこのpersist済みlocalStorage値を見て初回起動判定する。
@@ -371,6 +378,7 @@ function emptyAccountState() {
     weeklyCountsWeekStart: currentWeekStart(),
     activeInviteCode: null,
     autoLogoutMinutes: DEFAULT_AUTO_LOGOUT_MINUTES,
+    privacyNoticeAcknowledged: false,
   };
 }
 
@@ -689,6 +697,9 @@ export const useAppStore = create<AppState>()(
         set({ activeInviteCode: code });
         return code;
       },
+
+      privacyNoticeAcknowledged: false,
+      acknowledgePrivacyNotice: () => set({ privacyNoticeAcknowledged: true }),
 
       onboardingComplete: false,
       hasOpenedHome: false,
@@ -1124,6 +1135,7 @@ export const useAppStore = create<AppState>()(
         autoLogoutMinutes: state.autoLogoutMinutes,
         lastActiveAt: state.lastActiveAt,
         activeInviteCode: state.activeInviteCode,
+        privacyNoticeAcknowledged: state.privacyNoticeAcknowledged,
         // ここから下が今回追加した業務データ本体
         persons: state.persons,
         records: state.records,

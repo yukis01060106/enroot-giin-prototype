@@ -7,6 +7,7 @@ import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { useAppStore } from "@/store/appStore";
 import { formatYen } from "@/lib/currencyFormat";
 import { formatMD } from "@/lib/formatDate";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 /**
  * 経費の「PDF報告書出力」。サーバー側でのPDF生成基盤を持たない静的SPAのため、
@@ -87,6 +88,8 @@ function ExpenseReportInner() {
 
   return (
     <div className="flex h-full flex-col">
+      {/* 印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 bg-gradient-primary px-2 text-white">
         <div className="flex min-w-0 items-center gap-2">
           <button onClick={() => router.push("/expense")} aria-label="戻る" className="shrink-0 rounded-full p-2">

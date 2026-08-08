@@ -6,6 +6,7 @@ import { WizardShell } from "@/components/gikai/WizardShell";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import * as gikai from "@/lib/gikaiDraftMockService";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 const stepTitles = ["対象期間の確認", "収支報告書プレビュー"];
 const secretaryTips = [
@@ -80,6 +81,8 @@ export default function ExpenseReportPage() {
       onBack={() => setStep((s) => s - 1)}
       onNext={goNext}
     >
+      {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       {step === 0 && (
         <div className="flex flex-wrap gap-2">
           {periods.map((p) => (

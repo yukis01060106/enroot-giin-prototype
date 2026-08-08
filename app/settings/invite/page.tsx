@@ -33,7 +33,8 @@ export default function InvitePage() {
       await navigator.clipboard.writeText(text);
       showToast(`${label}をコピーしました`);
     } catch {
-      showToast("コピーできませんでした。長押しで選択してコピーしてください");
+      // 下の表示には data-copy-allowed を付けてあり、選択してのコピーができる
+      showToast("コピーできませんでした。表示されている文字を選択してコピーしてください");
     }
   }
 
@@ -63,7 +64,10 @@ export default function InvitePage() {
             <div>
               <p className="mb-1.5 font-bold">招待コード</p>
               <div className="flex items-center gap-2">
-                <p className="flex-1 rounded-input bg-white p-3 font-mono text-lg tracking-wide shadow-card">
+                <p
+                  data-copy-allowed
+                  className="flex-1 rounded-input bg-white p-3 font-mono text-lg tracking-wide shadow-card"
+                >
                   {activeInviteCode}
                 </p>
                 <button
@@ -79,7 +83,9 @@ export default function InvitePage() {
             <div>
               <p className="mb-1.5 font-bold">招待リンク</p>
               <div className="flex items-center gap-2">
-                <p className="flex-1 break-all rounded-input bg-white p-3 text-sm shadow-card">{inviteUrl}</p>
+                <p data-copy-allowed className="flex-1 break-all rounded-input bg-white p-3 text-sm shadow-card">
+                  {inviteUrl}
+                </p>
                 <button
                   onClick={() => copy(inviteUrl, "招待リンク")}
                   aria-label="招待リンクをコピー"
