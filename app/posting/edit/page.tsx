@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/appStore";
 import { suggestHashtags, resolveMunicipality } from "@/lib/postingAiService";
 import { getElectionPeriodStatus } from "@/lib/electionPeriod";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 
 /**
  * 投稿前チェックリスト。旧「炎上リスクチェック」（AIによるキーワード一致の
@@ -100,12 +101,10 @@ function PostEditInner() {
   // 各プラットフォーム側に任せる（「投稿する」ボタンで実際に投稿されるかのような
   // 誤解を避けるため）。
   async function copyText(text: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(`${label}向けの文章をコピーしました`);
-    } catch {
-      showToast("コピーできませんでした。文章を選択してコピーしてください");
-    }
+    // クリップボードAPIが使えない環境（社内LANのhttp配信等）でも、
+    // copyToClipboard 側が非表示のtextarea経由で写す
+    if (await copyToClipboard(text)) showToast(`${label}向けの文章をコピーしました`);
+    else showToast("コピーできませんでした。お手数ですが印刷や画面の共有をご利用ください");
   }
 
   function markAsPosted() {

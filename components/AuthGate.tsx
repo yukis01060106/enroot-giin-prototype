@@ -32,6 +32,19 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
 
   const onPublicPath = isPublicPath(pathname);
+  /*
+   * 招待リンク（/signup/?invite=…）だけは、ログイン済みでも追い返さない。
+   * 招待された議員は、渡した端末やブラウザに前の議員のセッションが残っている
+   * ことがある。そこで弾くと招待リンクが機能しないうえ、前の議員のアカウントに
+   * そのまま入ってしまう。
+   */
+  /*
+   * useSearchParams() を使わないのは、静的エクスポートだと Suspense 境界が
+   * 必須になり、ルートレイアウトの構造を変えることになるため。この部品は
+   * HydrationGate の内側でしか描画されないので window を直接見てよい。
+   */
+  const isInviteLink =
+    onPublicPath && typeof window !== "undefined" && new URLSearchParams(window.location.search).has("invite");
   const blocked = !isAuthenticated && !onPublicPath;
 
   useEffect(() => {
@@ -46,10 +59,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
      * こちらの判定も走るため。片方が "/" 固定だと、ログイン画面が指定した
      * /onboarding を上書きして初期設定を飛ばしてしまう。
      */
-    if (isAuthenticated && onPublicPath) {
+    if (isAuthenticated && onPublicPath && !isInviteLink) {
       router.replace(onboardingComplete ? "/" : "/onboarding");
     }
-  }, [blocked, isAuthenticated, onPublicPath, onboardingComplete, router]);
+  }, [blocked, isAuthenticated, onPublicPath, isInviteLink, onboardingComplete, router]);
 
   /*
    * リダイレクトが実際に走るまでの1フレームで中身を描いてしまうと、

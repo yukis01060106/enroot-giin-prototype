@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
 import { showToast } from "@/lib/notReady";
+import { googleCalendarService } from "@/lib/googleCalendarService";
 import type {
   BenchmarkAccountModel,
   ExpenseModel,
@@ -11,6 +12,8 @@ import type {
   PostDraftModel,
   RecordModel,
   RecordCategory,
+  ResidentModel,
+  ResidentSupportLevel,
   ScheduleModel,
   ScheduleSpecialType,
   SecretaryMessageModel,
@@ -107,6 +110,36 @@ interface AppState {
   weeklyLineCount: number;
   profile: UserProfileModel;
   gikaiTemplates: GikaiTemplateModel[];
+  /**
+   * 町民（戸別訪問の対象）。名刺管理の persons とは別に持つ。
+   * あちらは交換した名刺、こちらは地域を回るための訪問先。
+   */
+  residents: ResidentModel[];
+  addResident: (params: {
+    name: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+    phone?: string;
+    memo?: string;
+    supportLevel?: ResidentSupportLevel;
+  }) => ResidentModel;
+  updateResident: (
+    id: string,
+    params: {
+      name?: string;
+      address?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      phone?: string;
+      memo?: string;
+      supportLevel?: ResidentSupportLevel;
+    }
+  ) => void;
+  removeResident: (id: string) => void;
+  /** 戸別訪問の記録を1件追加する。 */
+  addResidentVisit: (residentId: string, params: { met: boolean; note?: string }) => void;
+  removeResidentVisit: (residentId: string, visitId: string) => void;
   /**
    * 【v0からの移行専用】投票日・公示日としてカレンダー登録された予定の退避先。
    *
@@ -350,6 +383,7 @@ function emptyData() {
     postDrafts: [] as PostDraftModel[],
     benchmarkAccounts: [] as BenchmarkAccountModel[],
     gikaiTemplates: [] as GikaiTemplateModel[],
+    residents: [] as ResidentModel[],
     secretaryMessages: [] as SecretaryMessageModel[],
     weeklyFacebookCount: 0,
     weeklyLineCount: 0,
@@ -559,6 +593,57 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
+  /*
+   * 戸別訪問のサンプル。大牟田市役所の周辺に散らして、地図を開いたときに
+   * 支持見込みの色分けが一目で分かる状態にしておく。
+   */
+  const residents: ResidentModel[] = [
+    {
+      id: "res1",
+      name: "山本 三郎",
+      address: "大牟田市本町1-2-3",
+      latitude: 33.0303,
+      longitude: 130.4457,
+      phone: "0944-11-1111",
+      supportLevel: "certain",
+      memo: "町内会でいつも声をかけてくださる。奥様も協力的。",
+      visits: [{ id: "v1", visitedAt: daysAgo(12), met: true, note: "街灯の件でお礼を言われた" }],
+      createdAt: daysAgo(80),
+    },
+    {
+      id: "res2",
+      name: "中村 美和",
+      address: "大牟田市有明町2-5",
+      latitude: 33.0281,
+      longitude: 130.4489,
+      supportLevel: "likely",
+      memo: "子育て支援に関心あり。保育園の待機の件を気にしている。",
+      visits: [{ id: "v2", visitedAt: daysAgo(20), met: true }],
+      createdAt: daysAgo(60),
+    },
+    {
+      id: "res3",
+      name: "小林 健一",
+      address: "大牟田市新町4-1",
+      latitude: 33.0332,
+      longitude: 130.4421,
+      supportLevel: "neutral",
+      visits: [{ id: "v3", visitedAt: daysAgo(5), met: false, note: "不在。夕方に再訪したい" }],
+      createdAt: daysAgo(30),
+    },
+    {
+      id: "res4",
+      name: "渡辺 久子",
+      address: "大牟田市栄町3-8",
+      latitude: 33.0268,
+      longitude: 130.4432,
+      supportLevel: "unlikely",
+      memo: "現職への評価が厳しい。まずは話を聞くところから。",
+      visits: [],
+      createdAt: daysAgo(15),
+    },
+  ];
+
   const gikaiTemplates: GikaiTemplateModel[] = [
     {
       id: "tmpl1",
@@ -582,6 +667,7 @@ function seedData(profile: UserProfileModel) {
     weeklyLineCount: 0,
     profile,
     gikaiTemplates,
+    residents,
     secretaryMessages: [],
   };
 }
@@ -598,6 +684,15 @@ function seedData(profile: UserProfileModel) {
  * 直前まで保存できていた内容は localStorage 側にそのまま残るため、
  * 既存データが壊れることはない（今回の変更ぶんが保存されないだけ）。
  */
+/*
+ * 容量超過の通知を出した時刻。
+ *
+ * 保存は操作のたびに走るため、一度あふれた状態では以後ほぼ全ての操作で失敗する。
+ * そのつどトーストを出すと画面が警告で埋まって何もできなくなるので、間隔を空ける。
+ */
+let lastQuotaNoticeAt = 0;
+const QUOTA_NOTICE_INTERVAL_MS = 60_000;
+
 const quotaSafeStorage = createJSONStorage(() => ({
   getItem: (name: string) => (typeof window === "undefined" ? null : window.localStorage.getItem(name)),
   setItem: (name: string, value: string) => {
@@ -606,9 +701,13 @@ const quotaSafeStorage = createJSONStorage(() => ({
       window.localStorage.setItem(name, value);
     } catch (e) {
       console.error("保存容量の上限に達したため、変更を保存できませんでした", e);
-      showToast(
-        "端末の保存容量が上限に達したため、変更を保存できませんでした。写真つきの記録や経費を減らしてください"
-      );
+      const now = Date.now();
+      if (now - lastQuotaNoticeAt >= QUOTA_NOTICE_INTERVAL_MS) {
+        lastQuotaNoticeAt = now;
+        showToast(
+          "端末の保存容量が上限に達したため、変更を保存できませんでした。写真つきの記録や経費を減らしてください"
+        );
+      }
     }
   },
   removeItem: (name: string) => {
@@ -662,9 +761,16 @@ export const useAppStore = create<AppState>()(
       authEmail: null,
       login: ({ email }) =>
         set({ isAuthenticated: true, authEmail: email || null, lastActiveAt: new Date().toISOString() }),
-      logout: () => set({ isAuthenticated: false, lastActiveAt: null }),
+      logout: () => {
+        // Googleカレンダーの認可はメモリ上に持っている。切らずにログアウトすると、
+        // 次にこの端末を使う議員の予定が前の議員のカレンダーへ書き込まれる。
+        googleCalendarService.disconnect();
+        set({ isAuthenticated: false, lastActiveAt: null });
+      },
 
-      startNewAccount: ({ email, displayName }) =>
+      startNewAccount: ({ email, displayName }) => {
+        // 前のアカウントのGoogleカレンダー連携を引き継がない
+        googleCalendarService.disconnect();
         set(() => ({
           ...emptyAccountState(),
           profile: { ...defaultProfile, displayName },
@@ -677,7 +783,8 @@ export const useAppStore = create<AppState>()(
            * 欲しい場合はログイン側から入る）。
            */
           dataSeeded: true,
-        })),
+        }));
+      },
 
       autoLogoutMinutes: DEFAULT_AUTO_LOGOUT_MINUTES,
       /*
@@ -729,7 +836,9 @@ export const useAppStore = create<AppState>()(
 
       // setはshallowマージなので、ここで返さないミューテーター/派生ゲッター関数群は
       // そのまま維持される（emptyData()はデータフィールドのみを返す設計）。
-      resetAllData: () =>
+      resetAllData: () => {
+        // アカウントごと消すので、Googleカレンダーの認可も切る
+        googleCalendarService.disconnect();
         set(() => ({
           ...emptyAccountState(),
           // アカウントごと消すので、ログイン状態も当然そろって消える
@@ -746,7 +855,8 @@ export const useAppStore = create<AppState>()(
            * 無関係なキーを巻き添えにしないという意味でもこちらが安全。
            */
           dataSeeded: true,
-        })),
+        }));
+      },
 
       nekkoRsvpFor: null,
       setNekkoRsvp: (dateIso) => set({ nekkoRsvpFor: dateIso }),
@@ -942,6 +1052,72 @@ export const useAppStore = create<AppState>()(
         })),
 
       removePerson: (id) => set((state) => ({ persons: state.persons.filter((p) => p.id !== id) })),
+
+      addResident: ({ name, address, latitude, longitude, phone, memo, supportLevel }) => {
+        const resident: ResidentModel = {
+          id: `res_${Date.now()}`,
+          name,
+          address,
+          latitude,
+          longitude,
+          phone,
+          memo,
+          supportLevel: supportLevel ?? "neutral",
+          visits: [],
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ residents: [resident, ...state.residents] }));
+        return resident;
+      },
+
+      updateResident: (id, params) =>
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === id
+              ? {
+                  ...r,
+                  ...(params.name !== undefined && { name: params.name }),
+                  /*
+                   * 空文字は「消す」の意味なので undefined に落とす。そのまま
+                   * 空文字を入れると、住所を消したのに一覧へ空行が出たり、
+                   * 「住所あり」として扱われたりする。
+                   */
+                  ...(params.address !== undefined && { address: params.address || undefined }),
+                  // null は「座標を消す」の意味。undefined（未指定）と区別する
+                  ...(params.latitude !== undefined && { latitude: params.latitude ?? undefined }),
+                  ...(params.longitude !== undefined && { longitude: params.longitude ?? undefined }),
+                  ...(params.phone !== undefined && { phone: params.phone || undefined }),
+                  ...(params.memo !== undefined && { memo: params.memo || undefined }),
+                  ...(params.supportLevel !== undefined && { supportLevel: params.supportLevel }),
+                }
+              : r
+          ),
+        })),
+
+      removeResident: (id) => set((state) => ({ residents: state.residents.filter((r) => r.id !== id) })),
+
+      addResidentVisit: (residentId, { met, note }) =>
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === residentId
+              ? {
+                  ...r,
+                  // 新しい訪問を先頭に積む（一覧は新しい順に読みたい）
+                  visits: [
+                    { id: `visit_${Date.now()}`, visitedAt: new Date().toISOString(), met, note },
+                    ...r.visits,
+                  ],
+                }
+              : r
+          ),
+        })),
+
+      removeResidentVisit: (residentId, visitId) =>
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === residentId ? { ...r, visits: r.visits.filter((v) => v.id !== visitId) } : r
+          ),
+        })),
 
       logContact: (id) =>
         set((state) => ({
@@ -1145,6 +1321,7 @@ export const useAppStore = create<AppState>()(
         postDrafts: state.postDrafts,
         benchmarkAccounts: state.benchmarkAccounts,
         gikaiTemplates: state.gikaiTemplates,
+        residents: state.residents,
         secretaryMessages: state.secretaryMessages,
         weeklyFacebookCount: state.weeklyFacebookCount,
         weeklyLineCount: state.weeklyLineCount,
@@ -1204,6 +1381,18 @@ export function useStoreHydrated(): boolean {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     const unsub = useAppStore.persist.onFinishHydration(() => {
+      /*
+       * 無操作のまま制限時間を過ぎていたら、画面を描く前にログアウトさせる。
+       * IdleLogout（コンポーネント）の判定はマウント後のeffectで走るため、
+       * それを待つと相談記録や名刺が1フレーム見えてしまう。
+       */
+      const { autoLogoutMinutes, lastActiveAt, isAuthenticated } = useAppStore.getState();
+      if (isAuthenticated && autoLogoutMinutes !== null && lastActiveAt) {
+        if (Date.now() - new Date(lastActiveAt).getTime() >= autoLogoutMinutes * 60_000) {
+          useAppStore.getState().logout();
+        }
+      }
+
       // 初回起動（＝保存データが無い、またはv0からの移行）のときだけ
       // サンプルデータを投入する。2回目以降は保存された内容がそのまま残る。
       useAppStore.getState().ensureSeedData();

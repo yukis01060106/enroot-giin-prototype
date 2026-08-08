@@ -83,6 +83,12 @@ async function collectRoutes(dir = outDir, prefix = "/") {
 }
 
 const routes = (await collectRoutes()).sort();
+
+/** 地図タイルの代わりに返す透明な1x1のPNG。 */
+const BLANK_TILE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
 if (saveShots) await mkdir(shotDir, { recursive: true });
 
 const browser = await chromium.launch();
@@ -106,6 +112,18 @@ for (const width of widths) {
       })
     );
   });
+
+  /*
+   * 町民管理の地図（Leaflet）は OpenStreetMap のタイルを取りに行く。レイアウトの
+   * 検査に外部サービスの可用性と回線速度を持ち込みたくないので、透明な1x1画像を
+   * 返して代える。地図コンテナの大きさは変わらないため、はみ出しの検査には影響しない。
+   */
+  await context.route("**://*.tile.openstreetmap.org/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: BLANK_TILE })
+  );
+  await context.route("**://tile.openstreetmap.org/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: BLANK_TILE })
+  );
 
   const page = await context.newPage();
   for (const route of routes) {

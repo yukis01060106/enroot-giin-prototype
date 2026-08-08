@@ -1,4 +1,10 @@
 @import "tailwindcss";
+/*
+ * Leaflet（町民管理の地図）のスタイル。CDNではなくnode_modulesから読み込む。
+ * 静的サイトなので外部ホストへの依存を増やしたくない（オフラインや
+ * 回線の細い場所でも、地図の枠組みだけは崩れずに出る）。
+ */
+@import "leaflet/dist/leaflet.css";
 
 /*
  * デザイントークン。Flutter版 lib/config/theme.dart / lib/config/constants.dart から

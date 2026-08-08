@@ -133,6 +133,58 @@ export interface RecordModel {
   photoUrl?: string;
 }
 
+/**
+ * 町民（戸別訪問の対象）。
+ *
+ * 名刺管理の PersonModel とは分ける。あちらは交換した名刺の管理で、
+ * こちらは「地域を回って票を固める」ための訪問先の管理。同じ「人」でも
+ * 持つ情報も使う場面も違い、混ぜると名刺一覧が訪問先で埋まってしまう。
+ */
+export const residentSupportLevels = ["certain", "likely", "neutral", "unlikely"] as const;
+export type ResidentSupportLevel = (typeof residentSupportLevels)[number];
+
+export const residentSupportLabels: Record<ResidentSupportLevel, string> = {
+  certain: "確実",
+  likely: "有望",
+  neutral: "中立",
+  unlikely: "見込み薄",
+};
+
+/**
+ * 地図のピンとリストの色。支持見込みの段階が一目で分かるようにする。
+ * 緑（確実）→ 青（有望）→ 灰（中立）→ 赤（見込み薄）。
+ */
+export const residentSupportColors: Record<ResidentSupportLevel, string> = {
+  certain: "#2e7d32",
+  likely: "#1565c0",
+  neutral: "#757575",
+  unlikely: "#c62828",
+};
+
+/** 訪問の結果。1回の戸別訪問につき1件記録する。 */
+export interface ResidentVisitModel {
+  id: string;
+  /** 訪問日（ISO 8601）。 */
+  visitedAt: string;
+  /** 会えたかどうか。不在なら再訪の判断材料になる。 */
+  met: boolean;
+  note?: string;
+}
+
+export interface ResidentModel {
+  id: string;
+  name: string;
+  address?: string;
+  /** 住所から求めた緯度経度。取得できなかった場合は地図に出さない。 */
+  latitude?: number;
+  longitude?: number;
+  phone?: string;
+  memo?: string;
+  supportLevel: ResidentSupportLevel;
+  visits: ResidentVisitModel[];
+  createdAt: string;
+}
+
 export interface UserProfileModel {
   displayName: string;
   honorific: string;

@@ -14,6 +14,7 @@
     "verify:persist": "node scripts/verify-persist.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:posting": "node scripts/verify-posting.mjs",
+    "verify:residents": "node scripts/verify-residents.mjs",
     "verify:screenshot": "node scripts/verify-screenshot.mjs",
     "verify:sidebar": "node scripts/verify-sidebar.mjs",
     "verify:nav": "node scripts/verify-nav-highlight.mjs",
@@ -24,6 +25,7 @@
     "@radix-ui/react-dialog": "^1.1.23",
     "@supabase/supabase-js": "^2.111.0",
     "clsx": "^2.1.1",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.28.0",
     "next": "16.2.12",
     "react": "19.2.4",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/leaflet": "^1.9.22",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

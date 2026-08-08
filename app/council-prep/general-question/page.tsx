@@ -5,6 +5,7 @@ import { useState } from "react";
 import { WizardShell } from "@/components/gikai/WizardShell";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 import * as gikai from "@/lib/gikaiDraftMockService";
 import type { GikaiAnswerSimulation } from "@/lib/gikaiDraftMockService";
 import { PrintAllowed } from "@/components/PrintAllowed";
@@ -196,8 +197,10 @@ export default function GeneralQuestionPage() {
             </button>
             <button
               onClick={async () => {
-                await navigator.clipboard.writeText(`${theme}について\n\n${draft}`);
-                showToast("テキストをコピーしました");
+                // 失敗しても黙って終わらせない。クリップボードAPIが使えない環境では
+                // copyToClipboard 側が非表示のtextarea経由で写す
+                if (await copyToClipboard(`${theme}について\n\n${draft}`)) showToast("テキストをコピーしました");
+                else showToast("コピーできませんでした。お手数ですが印刷をご利用ください");
               }}
               className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
             >

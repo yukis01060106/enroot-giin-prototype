@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, FlaskConical, RefreshCw, Ticket } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 import { withBasePath } from "@/lib/basePath";
 
 /**
@@ -29,11 +30,10 @@ export default function InvitePage() {
     : null;
 
   async function copy(text: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyToClipboard(text)) {
       showToast(`${label}をコピーしました`);
-    } catch {
-      // 下の表示には data-copy-allowed を付けてあり、選択してのコピーができる
+    } else {
+      // 下の表示には data-copy-allowed を付けてあり、選択してのコピーもできる
       showToast("コピーできませんでした。表示されている文字を選択してコピーしてください");
     }
   }
