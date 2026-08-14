@@ -30,18 +30,18 @@ export default function TokushohoPage() {
   const router = useRouter();
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-lg font-bold">特定商取引法に基づく表記</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-prose flex-1 overflow-y-auto p-4">
         <div className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm leading-relaxed text-text-primary">
           これはプロトタイプ用の雛形です。実際のサービス提供にあたっては、事業者名・所在地・連絡先等の実在の情報に差し替え、法務確認を受けた上で公開してください。
         </div>
-        <div className="flex flex-col divide-y divide-neutral-gray rounded-card bg-white shadow-card">
+        <div className="flex flex-col divide-y divide-line rounded-card bg-white shadow-card">
           {rows.map((r) => (
             <div key={r.label} className="p-3.5">
               <p className="text-sm font-bold text-text-secondary">{r.label}</p>

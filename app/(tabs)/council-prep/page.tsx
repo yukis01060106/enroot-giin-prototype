@@ -16,18 +16,19 @@ function LiveCard({
   title,
   subtitle,
   href,
-  gradient = "bg-gradient-primary",
+  tone = "bg-primary-blue",
 }: {
   icon: typeof PenLine;
   title: string;
   subtitle: string;
   href: string;
-  gradient?: string;
+  /** カードの塗り。案Aはグラデーションを使わないので単色クラスを渡す。 */
+  tone?: string;
 }) {
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-card ${gradient} p-4 text-white shadow-raised`}
+      className={`flex items-center gap-3 rounded-card ${tone} p-4 text-white`}
     >
       <Icon size={32} />
       <div className="min-w-0 flex-1">
@@ -42,12 +43,12 @@ function LiveCard({
 export default function CouncilPrepPage() {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center bg-gradient-primary px-4 text-white">
+      <header className="flex h-14 shrink-0 items-center app-header px-4 text-white">
         <h1 className="text-lg font-bold">議会準備</h1>
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">
-        <h2 className="mb-2 text-lg font-bold">つくる</h2>
+        <h2 className="mb-2 sec-title">つくる</h2>
         <div className="flex flex-col gap-2">
           <LiveCard
             icon={PenLine}
@@ -57,39 +58,39 @@ export default function CouncilPrepPage() {
           />
         </div>
 
-        <h2 className="mb-2 mt-6 text-lg font-bold">報告する</h2>
+        <h2 className="mb-2 mt-6 sec-title">報告する</h2>
         <div className="flex flex-col gap-2">
           <LiveCard
             icon={FileText}
             title="視察報告書を作る"
             subtitle="視察先・目的とメモから、報告書の草案を3ステップで作成"
             href="/council-prep/inspection-report"
-            gradient="bg-gradient-teal"
+            tone="bg-accent-teal"
           />
           <LiveCard
             icon={ClipboardList}
             title="政務活動費収支報告書を作る"
             subtitle="記録済みの経費データから収支報告書を自動集計"
             href="/council-prep/expense-report"
-            gradient="bg-gradient-teal"
+            tone="bg-accent-teal"
           />
         </div>
 
-        <h2 className="mb-2 mt-6 text-lg font-bold">管理する</h2>
+        <h2 className="mb-2 mt-6 sec-title">管理する</h2>
         <div className="flex flex-col gap-2">
           <LiveCard
             icon={Headset}
             title="住民相談を管理"
             subtitle="相談メモの対応状況（未対応・対応中・完了）を一覧管理"
             href="/council-prep/consultations"
-            gradient="bg-gradient-indigo"
+            tone="bg-accent-indigo"
           />
           <LiveCard
             icon={FolderArchive}
             title="テンプレート管理"
             subtitle="通告書・報告書等の書式を議会ごとに保存"
             href="/council-prep/templates"
-            gradient="bg-gradient-indigo"
+            tone="bg-accent-indigo"
           />
         </div>
 
@@ -99,7 +100,7 @@ export default function CouncilPrepPage() {
           </span>
         </div>
 
-        <h2 className="mb-2 mt-4 text-lg font-bold">予定している機能</h2>
+        <h2 className="mb-2 mt-4 sec-title">予定している機能</h2>
         <ul className="flex flex-col gap-1.5">
           {upcomingCategories.map((c) => (
             <li key={c} className="flex items-start gap-2 text-text-secondary">

@@ -8,7 +8,9 @@ import {
   Bell,
   Calendar,
   SquarePen,
+  Mic,
   IdCard,
+  MapPinned,
   Megaphone,
   Receipt,
   Trees,
@@ -17,6 +19,7 @@ import {
   Clock,
   FileText,
   ListTodo,
+  ChevronRight,
 } from "lucide-react";
 import { SecretaryAvatar } from "@/components/SecretaryAvatar";
 import { greeting as buildGreeting } from "@/lib/secretaryService";
@@ -31,15 +34,24 @@ import {
 } from "@/store/appStore";
 import { recordCategoryLabels } from "@/types/models";
 
-const featureCards = [
-  { icon: Calendar, label: "カレンダー", color: "text-accent-crimson", bg: "bg-accent-crimson/12", href: "/calendar" },
-  { icon: ListTodo, label: "ToDo", color: "text-accent-cyan", bg: "bg-accent-cyan/12", href: "/todo" },
-  { icon: SquarePen, label: "メモ", color: "text-primary-blue", bg: "bg-primary-blue/12", href: null },
-  { icon: IdCard, label: "名刺管理", color: "text-brand-green", bg: "bg-brand-green/12", href: "/contacts" },
-  { icon: Megaphone, label: "SNS発信", color: "text-accent-rose", bg: "bg-accent-rose/12", href: "/posting" },
-  { icon: Receipt, label: "経費", color: "text-accent-amber", bg: "bg-accent-amber/12", href: "/expense" },
-  { icon: Trees, label: "コミュニティ", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/community" },
-  { icon: Video, label: "オンライン会議", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: "/meetings" },
+/*
+ * ホームの「できること」。アイコン＋短いラベルのタイルではなく、1行1機能の
+ * リストにして説明文を添える（案A）。議員本人が初めて開いたときに、アイコンの
+ * 見た目から機能を推測させず、何ができるかを言葉で読ませるため。
+ */
+const featureRows = [
+  { icon: Calendar, label: "カレンダー", desc: "予定の登録と当日の確認", color: "text-accent-crimson", bg: "bg-accent-crimson/12", href: "/calendar" },
+  { icon: ListTodo, label: "ToDo", desc: "やることと期限の管理", color: "text-accent-cyan", bg: "bg-accent-cyan/12", href: "/todo" },
+  { icon: SquarePen, label: "メモ", desc: "聞いた話をその場で残す", color: "text-primary-blue", bg: "bg-blue-weak", href: "/memo" },
+  // href が null の行だけが記録シート（音声・文字・写真）を開く。/record への
+  // 入口はここ1つなので、メモを独立した画面に出したあともこの行は残す。
+  { icon: Mic, label: "音声・写真で記録", desc: "話した内容をAIが仕分ける", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: null },
+  { icon: IdCard, label: "名刺管理", desc: "交換した名刺と連絡の履歴", color: "text-brand-green", bg: "bg-brand-green/12", href: "/contacts" },
+  { icon: MapPinned, label: "町民管理", desc: "戸別訪問の記録と地図", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/residents" },
+  { icon: Megaphone, label: "SNS発信", desc: "投稿の下書きと発信の記録", color: "text-accent-rose", bg: "bg-accent-rose/12", href: "/posting" },
+  { icon: Receipt, label: "経費", desc: "政務活動費の集計と報告書", color: "text-accent-amber", bg: "bg-accent-amber/12", href: "/expense" },
+  { icon: Trees, label: "コミュニティ", desc: "他の議員との情報交換", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/community" },
+  { icon: Video, label: "オンライン会議", desc: "URLの発行と議事録の作成", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: "/meetings" },
 ] as const;
 
 export default function HomePage() {
@@ -56,7 +68,7 @@ export default function HomePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between bg-gradient-primary px-4 text-white">
+      <header className="flex h-14 shrink-0 items-center justify-between app-header px-4 text-white">
         <h1 className="text-lg font-bold">ホーム</h1>
         <div className="flex items-center gap-1">
           <Link href="/search" aria-label="横断検索" className="rounded-full p-2">
@@ -80,19 +92,21 @@ export default function HomePage() {
           <SecretaryAvatar size={56} />
           <div className="min-w-0 flex-1">
             <p className="line-clamp-3 text-base text-text-primary">{greetingText}</p>
-            <p className="mt-1.5 font-bold text-brand-green">美咲に相談する →</p>
+            {/* 秘書への導線だけは緑を残す。青一色の画面で「ここは人に話しかける場所」
+                だと分かる目印になり、機能の一覧とは別のものだと読めるため。 */}
+            <p className="mt-1.5 font-bold text-brand-green underline underline-offset-4">美咲に相談する →</p>
           </div>
         </Link>
 
         {todaySchedules.length > 0 && (
           <>
             <div className="mb-2 mt-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold">今日の予定</h2>
+              <h2 className="sec-title">今日の予定</h2>
               <Link href="/calendar" className="text-sm text-primary-blue">
                 すべて見る
               </Link>
             </div>
-            <div className="divide-y divide-neutral-gray rounded-card bg-white shadow-card">
+            <div className="divide-y divide-line rounded-card bg-white shadow-card">
               {todaySchedules.slice(0, 3).map((s) => (
                 <Link key={s.id} href="/calendar" className="flex items-center gap-3 px-4 py-3">
                   <span className="w-11 shrink-0 text-sm font-bold text-primary-blue">
@@ -109,44 +123,43 @@ export default function HomePage() {
           </>
         )}
 
-        <h2 className="mb-2 mt-5 text-lg font-bold">できること</h2>
-        <div className="grid grid-cols-2 gap-3">
-          {featureCards.map(({ icon: Icon, label, color, bg, href }) =>
-            href ? (
-              <Link
-                key={label}
-                href={href}
-                className="flex items-center gap-2.5 rounded-card bg-white px-3.5 py-3 shadow-card"
-              >
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-input ${bg}`}>
-                  <Icon size={22} className={color} />
+        <h2 className="mb-2 mt-5 sec-title">できること</h2>
+        <div className="divide-y divide-line overflow-hidden rounded-card bg-white shadow-card">
+          {featureRows.map(({ icon: Icon, label, desc, color, bg, href }) => {
+            const inner = (
+              <>
+                <span className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-chip ${bg}`}>
+                  <Icon size={21} className={color} />
                 </span>
-                <span className="truncate font-semibold text-text-primary">{label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-text-primary">{label}</span>
+                  <span className="mt-0.5 block text-[13px] text-text-secondary">{desc}</span>
+                </span>
+                <ChevronRight size={20} className="shrink-0 text-text-secondary" />
+              </>
+            );
+            const rowClass = "flex min-h-tap-target w-full items-center gap-3 px-4 py-3.5 text-left";
+            return href ? (
+              <Link key={label} href={href} className={rowClass}>
+                {inner}
               </Link>
             ) : (
-              <button
-                key={label}
-                onClick={() => setRecordSheetOpen(true)}
-                className="flex items-center gap-2.5 rounded-card bg-white px-3.5 py-3 text-left shadow-card"
-              >
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-input ${bg}`}>
-                  <Icon size={22} className={color} />
-                </span>
-                <span className="truncate font-semibold text-text-primary">{label}</span>
+              <button key={label} onClick={() => setRecordSheetOpen(true)} className={rowClass}>
+                {inner}
               </button>
-            )
-          )}
+            );
+          })}
         </div>
 
         {(pendingTodos.length > 0 || reminderPersons.length > 0) && (
           <>
             <div className="mb-2 mt-6 flex items-center justify-between">
-              <h2 className="text-lg font-bold">進行中</h2>
+              <h2 className="sec-title">進行中</h2>
               <Link href="/todo" className="text-sm text-primary-blue">
                 すべて見る
               </Link>
             </div>
-            <div className="divide-y divide-neutral-gray rounded-card bg-white shadow-card">
+            <div className="divide-y divide-line rounded-card bg-white shadow-card">
               {pendingTodos.map((t) => (
                 <Link key={t.id} href="/todo" className="flex items-center gap-3 px-4 py-3">
                   <Circle size={20} className="shrink-0 text-text-secondary" />
@@ -177,8 +190,8 @@ export default function HomePage() {
 
         {records.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">最近の記録</h2>
-            <div className="divide-y divide-neutral-gray rounded-card bg-white shadow-card">
+            <h2 className="mb-2 mt-6 sec-title">最近の記録</h2>
+            <div className="divide-y divide-line rounded-card bg-white shadow-card">
               {records.map((r) => (
                 <div key={r.id} className="flex items-start gap-3 px-4 py-3">
                   <FileText size={20} className="mt-0.5 shrink-0 text-primary-blue" />

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Phone, Mail, Pencil, PhoneCall } from "lucide-react";
+import { ArrowLeft, Phone, Mail, Pencil, PhoneCall, Plus, Unlink } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { PersonFormDialog } from "@/components/contacts/PersonFormDialog";
@@ -21,10 +21,19 @@ export function PersonDetail({ personId }: { personId: string }) {
     [allRecords, personId]
   );
   const updatePersonTags = useAppStore((s) => s.updatePersonTags);
+  const addRecord = useAppStore((s) => s.addRecord);
+  const setRecordRelatedPerson = useAppStore((s) => s.setRecordRelatedPerson);
   const logContact = useAppStore((s) => s.logContact);
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
   const [draftTags, setDraftTags] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [consultDialogOpen, setConsultDialogOpen] = useState(false);
+  const [consultText, setConsultText] = useState("");
+  /*
+   * 紐付けを外す操作は、押してすぐ効くと小さなアイコンの誤タップで消えてしまう。
+   * 今のところ既存の記録を後から付け直す手段が無いので、1段はさむ。
+   */
+  const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
 
   if (!person) {
     return (
@@ -39,7 +48,7 @@ export function PersonDetail({ personId }: { personId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/contacts")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -69,7 +78,7 @@ export function PersonDetail({ personId }: { personId: string }) {
               {person.phone && (
                 <a
                   href={`tel:${person.phone}`}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-input bg-brand-green/10 py-3 font-semibold text-brand-green"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-input bg-blue-weak py-3 font-semibold text-primary-blue"
                 >
                   <Phone size={20} />
                   電話
@@ -89,7 +98,7 @@ export function PersonDetail({ personId }: { personId: string }) {
         </div>
 
         <div className="mb-2 mt-5 flex items-center justify-between">
-          <h2 className="text-lg font-bold">タグ</h2>
+          <h2 className="sec-title">タグ</h2>
           <button
             className="flex items-center gap-1 text-sm font-semibold text-primary-blue"
             onClick={() => {
@@ -108,7 +117,7 @@ export function PersonDetail({ personId }: { personId: string }) {
             {person.tags.map((t) => (
               <span
                 key={t}
-                className="rounded-chip bg-brand-green/10 px-3 py-1.5 text-sm font-semibold text-brand-green"
+                className="rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
               >
                 {t}
               </span>
@@ -116,7 +125,7 @@ export function PersonDetail({ personId }: { personId: string }) {
           </div>
         )}
 
-        <h2 className="mb-2 mt-5 text-lg font-bold">接触履歴</h2>
+        <h2 className="mb-2 mt-5 sec-title">接触履歴</h2>
         <div className="flex items-center justify-between gap-2 rounded-card bg-white p-3 shadow-card">
           <span>
             {person.lastContactAt
@@ -128,21 +137,68 @@ export function PersonDetail({ personId }: { personId: string }) {
               logContact(person.id);
               showToast("連絡日を今日に更新しました");
             }}
-            className="flex shrink-0 items-center gap-1 rounded-chip bg-brand-green/10 px-3 py-1.5 text-sm font-semibold text-brand-green"
+            className="flex shrink-0 items-center gap-1 rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
           >
             <PhoneCall size={14} />
             連絡しました
           </button>
         </div>
 
-        <h2 className="mb-2 mt-5 text-lg font-bold">関連する相談（{records.length}件）</h2>
+        <div className="mb-2 mt-5 flex items-center gap-2">
+          <h2 className="flex-1 text-lg font-bold">関連する相談（{records.length}件）</h2>
+          {/*
+            記録側から人物を選ぶ入口（記録フローの「関連する人物」）に加えて、
+            人物を見ながら相談を足せる入口も置く。「この人から聞いた話」を
+            後から思い出して書くことが多いため。
+          */}
+          <button
+            onClick={() => {
+              setConsultText("");
+              setConsultDialogOpen(true);
+            }}
+            className="flex shrink-0 items-center gap-1 rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
+          >
+            <Plus size={14} />
+            相談を追加
+          </button>
+        </div>
         {records.length === 0 ? (
           <p className="text-text-secondary">この人物に関連する記録はまだありません</p>
         ) : (
           <div className="flex flex-col gap-2">
             {records.map((r) => (
               <div key={r.id} className="rounded-card bg-white p-3 shadow-card">
-                {r.content}
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 flex-1 whitespace-pre-wrap">{r.content}</p>
+                  <button
+                    onClick={() => setUnlinkingId(unlinkingId === r.id ? null : r.id)}
+                    aria-label="この人物との紐付けを外す"
+                    title="紐付けを外す"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-secondary"
+                  >
+                    <Unlink size={16} />
+                  </button>
+                </div>
+                {unlinkingId === r.id && (
+                  <div className="mt-2 flex items-center gap-2 rounded-input border border-line-strong bg-white px-3 py-2">
+                    <p className="flex-1 text-sm text-text-secondary">
+                      この相談を{person.name}さんから外しますか？（記録自体は残ります）
+                    </p>
+                    <button onClick={() => setUnlinkingId(null)} className="shrink-0 px-2 py-1 text-sm text-text-secondary">
+                      やめる
+                    </button>
+                    <button
+                      onClick={() => {
+                        setRecordRelatedPerson(r.id, null);
+                        setUnlinkingId(null);
+                        showToast("紐付けを外しました");
+                      }}
+                      className="shrink-0 px-2 py-1 text-sm font-bold text-error"
+                    >
+                      外す
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -156,7 +212,7 @@ export function PersonDetail({ personId }: { personId: string }) {
         title="タグを編集"
         footer={
           <>
-            <button onClick={() => setTagDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setTagDialogOpen(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -164,7 +220,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                 updatePersonTags(person.id, draftTags);
                 setTagDialogOpen(false);
               }}
-              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white"
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white"
             >
               保存
             </button>
@@ -183,7 +239,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                   )
                 }
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  selected ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+                  selected ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
                 }`}
               >
                 {tag}
@@ -191,6 +247,46 @@ export function PersonDetail({ personId }: { personId: string }) {
             );
           })}
         </div>
+      </Dialog>
+
+      <Dialog
+        open={consultDialogOpen}
+        onOpenChange={setConsultDialogOpen}
+        title={`${person.name}さんからの相談`}
+        footer={
+          <>
+            <button onClick={() => setConsultDialogOpen(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
+              キャンセル
+            </button>
+            <button
+              onClick={() => {
+                const content = consultText.trim();
+                if (!content) return;
+                addRecord({ content, categories: ["consultation"], relatedPersonId: person.id });
+                setConsultDialogOpen(false);
+                setConsultText("");
+                showToast("相談を記録しました");
+              }}
+              disabled={!consultText.trim()}
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40"
+            >
+              保存
+            </button>
+          </>
+        }
+      >
+        <textarea
+          autoFocus
+          value={consultText}
+          onChange={(e) => setConsultText(e.target.value)}
+          rows={5}
+          placeholder="どんなご相談でしたか？"
+          aria-label="相談の内容"
+          className="rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+        <p className="text-xs leading-relaxed text-text-secondary">
+          住民の方の健康状態・病歴など、特に配慮が必要な情報は書かないようご注意ください。
+        </p>
       </Dialog>
 
       <PersonFormDialog open={editDialogOpen} onOpenChange={setEditDialogOpen} editingPerson={person} />

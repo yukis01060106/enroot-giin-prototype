@@ -7,6 +7,7 @@ import { useAppStore, planTierLabels } from "@/store/appStore";
 import { planCatalog } from "@/lib/planCatalog";
 import { formatYen } from "@/lib/currencyFormat";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 type BillTo = "individual" | "council";
 
@@ -39,7 +40,7 @@ export default function InvoicePage() {
   if (planTier === "free") {
     return (
       <div className="flex h-full flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+        <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
           <button onClick={() => router.push("/settings/plan")} aria-label="戻る" className="rounded-full p-2">
             <ArrowLeft size={20} />
           </button>
@@ -58,7 +59,9 @@ export default function InvoicePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 bg-gradient-primary px-2 text-white">
+      {/* 印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
+      <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 app-header px-2 text-white">
         <div className="flex min-w-0 items-center gap-2">
           <button onClick={() => router.push("/settings/plan")} aria-label="戻る" className="shrink-0 rounded-full p-2">
             <ArrowLeft size={20} />
@@ -84,7 +87,7 @@ export default function InvoicePage() {
             <button
               onClick={() => setBillTo("individual")}
               className={`flex-1 rounded-input border px-3 py-2.5 text-sm font-semibold ${
-                billTo === "individual" ? "border-brand-green bg-brand-green/10 text-brand-green" : "border-neutral-gray text-text-secondary"
+                billTo === "individual" ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
               }`}
             >
               議員個人名（{profile.displayName}）
@@ -92,7 +95,7 @@ export default function InvoicePage() {
             <button
               onClick={() => setBillTo("council")}
               className={`flex-1 rounded-input border px-3 py-2.5 text-sm font-semibold ${
-                billTo === "council" ? "border-brand-green bg-brand-green/10 text-brand-green" : "border-neutral-gray text-text-secondary"
+                billTo === "council" ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
               }`}
             >
               議会名（{profile.councilName}）
@@ -124,7 +127,7 @@ export default function InvoicePage() {
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-neutral-gray">
+              <tr className="border-b border-line-strong">
                 <td className="py-2">
                   En Root ─ 議員エディション {planTierLabels[planTier]}プラン利用料
                   <br />
@@ -153,7 +156,7 @@ export default function InvoicePage() {
             </div>
           </div>
 
-          <div className="mt-8 border-t border-neutral-gray pt-4 text-xs leading-relaxed text-text-secondary">
+          <div className="mt-8 border-t border-line-strong pt-4 text-xs leading-relaxed text-text-secondary">
             <p>登録番号：T0000000000000（適格請求書発行事業者登録番号・プレースホルダー）</p>
             <p className="mt-1">発行事業者：（事業者名を記載）</p>
             <p>所在地：（事業者所在地を記載）</p>

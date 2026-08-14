@@ -82,10 +82,10 @@ export function PersonFormDialog({
               削除
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
-          <button onClick={save} disabled={!name.trim()} className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40">
+          <button onClick={save} disabled={!name.trim()} className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40">
             保存
           </button>
         </>
@@ -96,31 +96,31 @@ export function PersonFormDialog({
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="名前 *"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         value={organization}
         onChange={(e) => setOrganization(e.target.value)}
         placeholder="所属（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="役職（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         placeholder="電話番号（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="メール（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
     </Dialog>
   );

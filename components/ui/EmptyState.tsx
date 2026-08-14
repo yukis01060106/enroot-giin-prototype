@@ -16,7 +16,7 @@ export function EmptyState({
         <Icon size={30} className="text-text-secondary" />
       </span>
       <p className="text-text-secondary leading-relaxed">{message}</p>
-      {actionHint && <p className="text-sm font-semibold text-brand-green">{actionHint}</p>}
+      {actionHint && <p className="text-sm font-semibold text-primary-blue">{actionHint}</p>}
     </div>
   );
 }

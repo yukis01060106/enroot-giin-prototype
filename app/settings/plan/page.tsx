@@ -39,7 +39,7 @@ export default function PlanPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -54,22 +54,23 @@ export default function PlanPage() {
               <div
                 key={p.tier}
                 className={`rounded-card border-2 bg-white p-4 shadow-card ${
-                  selected ? "border-brand-green" : "border-transparent"
+                  selected ? "border-primary-blue" : "border-transparent"
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <p className="text-lg font-bold">{p.name}</p>
                   {selected && (
-                    <span className="rounded-chip bg-brand-green/12 px-2.5 py-1 text-xs font-bold text-brand-green">
+                    <span className="rounded-chip bg-blue-weak px-2.5 py-1 text-xs font-bold text-primary-blue">
                       現在のプラン
                     </span>
                   )}
                 </div>
                 <p className="mt-1 text-2xl font-bold">{p.price}</p>
-                <ul className="mt-3 flex flex-col gap-1.5">
+                {/* 特典は1項目が短いので、幅に余裕があれば2列にしてカード右側の空きを埋める */}
+                <ul className="mt-3 flex flex-col gap-1.5 sm:grid sm:grid-cols-2 sm:gap-x-4">
                   {p.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
-                      <Check size={16} className="mt-0.5 shrink-0 text-brand-green" />
+                      <Check size={16} className="mt-0.5 shrink-0 text-primary-blue" />
                       {f}
                     </li>
                   ))}
@@ -77,7 +78,7 @@ export default function PlanPage() {
                 <button
                   onClick={() => selectPlan(p.tier)}
                   disabled={selected}
-                  className="mt-4 h-tap-target w-full rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+                  className="content-action mt-4 h-tap-target w-full rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
                 >
                   {selected ? "選択中" : `${p.name}プランにする`}
                 </button>
@@ -86,7 +87,7 @@ export default function PlanPage() {
           })}
         </div>
 
-        <div className="mt-5 rounded-card border border-neutral-gray bg-white p-4">
+        <div className="mt-5 rounded-card border border-line-strong bg-white p-4">
           <div className="flex items-center gap-2 font-bold">
             <Users size={18} className="text-primary-blue" />
             会派プラン（5人以上・年額のみ）
@@ -96,7 +97,7 @@ export default function PlanPage() {
           </p>
         </div>
 
-        <div className="mt-3 rounded-card border border-neutral-gray bg-white p-4">
+        <div className="mt-3 rounded-card border border-line-strong bg-white p-4">
           <div className="flex items-center gap-2 font-bold">
             <Vote size={18} className="text-accent-rose" />
             選挙・後援会モード（別サブスクリプション）
@@ -130,13 +131,13 @@ export default function PlanPage() {
         title="お申し込み内容のご確認"
         footer={
           <>
-            <button onClick={() => setPendingTier(null)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setPendingTier(null)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
               onClick={confirmSubscribe}
               disabled={!agreed}
-              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40"
             >
               同意して申し込む
             </button>
@@ -145,7 +146,7 @@ export default function PlanPage() {
       >
         {pendingPlan && (
           <>
-            <div className="rounded-input bg-neutral-gray p-3">
+            <div className="rounded-input border border-line-strong bg-white p-3">
               <p className="text-lg font-bold">{pendingPlan.name}プラン</p>
               <p className="text-2xl font-bold">{pendingPlan.price}</p>
             </div>
@@ -165,7 +166,7 @@ export default function PlanPage() {
             </dl>
             <button
               onClick={() => router.push("/settings/legal/tokushoho")}
-              className="flex items-center justify-between rounded-input border border-neutral-gray px-3 py-2.5 text-sm font-semibold text-primary-blue"
+              className="flex items-center justify-between rounded-input border border-line-strong px-3 py-2.5 text-sm font-semibold text-primary-blue"
             >
               特定商取引法に基づく表記を確認する
               <ChevronRight size={16} />

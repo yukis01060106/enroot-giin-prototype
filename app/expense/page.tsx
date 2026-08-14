@@ -101,7 +101,7 @@ export default function ExpensePage() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -118,7 +118,7 @@ export default function ExpensePage() {
               {period.year}年{period.month + 1}月
             </button>
             {isCurrentMonth ? (
-              <span className="rounded-chip bg-brand-green/10 px-2 py-0.5 text-xs font-semibold text-brand-green">
+              <span className="rounded-chip bg-blue-weak px-2 py-0.5 text-xs font-semibold text-primary-blue">
                 今月
               </span>
             ) : (
@@ -142,7 +142,7 @@ export default function ExpensePage() {
           </p>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-neutral-gray">
             <div
-              className={`h-full rounded-full transition-[width] ${remaining >= 0 ? "bg-brand-green" : "bg-error"}`}
+              className={`h-full rounded-full transition-[width] ${remaining >= 0 ? "bg-primary-blue" : "bg-error"}`}
               style={{ width: `${progress * 100}%` }}
             />
           </div>
@@ -162,7 +162,7 @@ export default function ExpensePage() {
         <div className="mt-4 flex gap-2">
           <button
             onClick={() => router.push("/expense/scan")}
-            className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+            className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
           >
             <Camera size={20} />
             レシートを撮影
@@ -178,7 +178,7 @@ export default function ExpensePage() {
         </div>
 
         <div className="mb-2 mt-6 flex items-center justify-between">
-          <h2 className="text-lg font-bold">経費一覧</h2>
+          <h2 className="sec-title">経費一覧</h2>
           <button
             onClick={() => router.push(`/expense/report?year=${period.year}&month=${period.month}`)}
             className="flex items-center gap-1 text-sm font-semibold text-primary-blue"
@@ -193,7 +193,7 @@ export default function ExpensePage() {
             <button
               onClick={() => setActiveCategory(null)}
               className={`shrink-0 rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                activeCategory === null ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                activeCategory === null ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               すべて
@@ -203,7 +203,7 @@ export default function ExpensePage() {
                 key={c}
                 onClick={() => setActiveCategory(c)}
                 className={`flex shrink-0 items-center gap-1.5 rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  activeCategory === c ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                  activeCategory === c ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                 }`}
               >
                 <span
@@ -333,7 +333,8 @@ function MonthPickerDialog({
           <ChevronsRight size={20} />
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-2">
+      {/* 12ヶ月ぶんの月選択。広い画面では4列だと1セルが200px超になるので6列＝2行にする */}
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
         {monthLabels.map((label, i) => {
           const isSelected = pickerYear === period.year && i === period.month;
           const isThisMonth = pickerYear === now.getFullYear() && i === now.getMonth();
@@ -343,9 +344,9 @@ function MonthPickerDialog({
               onClick={() => onSelect({ year: pickerYear, month: i })}
               className={`rounded-input py-2.5 text-sm font-semibold ${
                 isSelected
-                  ? "bg-brand-green text-white"
+                  ? "bg-primary-blue text-white"
                   : isThisMonth
-                    ? "bg-brand-green/10 text-brand-green"
+                    ? "bg-blue-weak text-primary-blue"
                     : "bg-neutral-gray text-text-secondary"
               }`}
             >
@@ -435,13 +436,13 @@ function ExpenseFormDialog({
               削除
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
           <button
             onClick={save}
             disabled={!isValid}
-            className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
+            className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40"
           >
             保存
           </button>
@@ -461,7 +462,7 @@ function ExpenseFormDialog({
               type="button"
               onClick={() => setCategory(c)}
               className={`flex items-center gap-1.5 rounded-chip border px-3 py-1.5 text-sm font-semibold ${
-                category === c ? "border-brand-green bg-brand-green/10 text-brand-green" : "border-neutral-gray text-text-secondary"
+                category === c ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
               }`}
             >
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: categoryColor(c, categories) }} />
@@ -479,7 +480,7 @@ function ExpenseFormDialog({
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           placeholder="0"
-          className="h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
       </div>
       <div>
@@ -488,7 +489,7 @@ function ExpenseFormDialog({
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="h-tap-target w-full rounded-input bg-neutral-gray px-3"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
         />
       </div>
       <div>
@@ -496,7 +497,7 @@ function ExpenseFormDialog({
         <input
           value={store}
           onChange={(e) => setStore(e.target.value)}
-          className="h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
       </div>
       <div>
@@ -504,7 +505,7 @@ function ExpenseFormDialog({
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
       </div>
     </Dialog>

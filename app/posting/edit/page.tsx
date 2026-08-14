@@ -1,12 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, Image as ImageIcon, Share2, MessageCircle, Eye, ListChecks, Copy, ExternalLink, X, Check, Ban } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Image as ImageIcon, Share2, MessageCircle, Eye, ListChecks, Copy, ExternalLink, X, Check, Ban, TriangleAlert } from "lucide-react";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { useAppStore } from "@/store/appStore";
-import { suggestHashtags } from "@/lib/postingAiService";
+import { suggestHashtags, resolveMunicipality } from "@/lib/postingAiService";
+import { getElectionPeriodStatus, toDateKey } from "@/lib/electionPeriod";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 
 /**
  * 投稿前チェックリスト。旧「炎上リスクチェック」（AIによるキーワード一致の
@@ -26,30 +28,46 @@ function PostEditInner() {
   const draftId = searchParams.get("draftId");
   const draft = useAppStore((s) => (draftId ? s.postDrafts.find((d) => d.id === draftId) : undefined));
   const publishPost = useAppStore((s) => s.publishPost);
-  const electionDay = useAppStore((s) => s.profile.electionDay);
+  const profile = useAppStore((s) => s.profile);
   const schedules = useAppStore((s) => s.schedules);
-  // 公職選挙法は投票日当日の選挙運動を禁止しており、公示日以降も禁止される
-  // 表現がある。活動報告のつもりの投稿が選挙運動と見なされるリスクを避ける
-  // ため、投票日・公示日当日は投稿自体をブロックする。判定は「設定＞
-  // プロフィール」の投票日、またはカレンダーに投票日・公示日として登録した
-  // 予定のどちらかが今日と一致すれば発動する（カレンダー経由の方が実際の
-  // 運用に近いユーザーもいるため、両方の入口をサポートする）。
-  // toISOString()はUTC基準になり日本時間の日付とずれ得るため、ローカル日付から
-  // YYYY-MM-DDを組み立てる（他画面のtoDateInputValueと同じ方針）。
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const toDateStr = (iso: string) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const blockingSchedule = schedules.find((s) => s.scheduleType && toDateStr(s.startAt) === todayStr);
-  const isProfileElectionDay = !!electionDay && electionDay === todayStr;
-  const isElectionDay = isProfileElectionDay || !!blockingSchedule;
-  const blockReasonLabel = isProfileElectionDay
-    ? "投票日"
-    : blockingSchedule?.scheduleType === "public_notice_day"
-      ? "公示日"
-      : "投票日";
+  /*
+   * 公職選挙法上、選挙運動が全面的に禁止されるのは投票日当日だけで、
+   * 公示日から投票日前日までは候補者本人のSNS発信が認められている。
+   * 以前はその期間もまとめてブロックしていた（正確には「投票日・公示日の
+   * 当日」だけを見ていたため、期間の大半は素通りする一方、一番発信したい
+   * 公示日当日は投稿できない、という二重に噛み合わない状態だった）。
+   *
+   * 判定は lib/electionPeriod.ts に切り出し、投票日当日＝ブロック、
+   * 選挙運動期間中＝注意表示のみ、に分ける。
+   */
+  /*
+   * 日付が変わったら判定し直す。
+   *
+   * getElectionPeriodStatus() は呼んだ時点の日付を見るが、依存にデータしか
+   * 入れていないと、投稿画面を開いたまま日をまたいだときに再評価されない。
+   * 投票日前夜に書き始めて日付が変わってから投稿する、という一番あり得る
+   * 使い方で、投票日当日のブロックが素通りしてしまう。
+   */
+  const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
+  useEffect(() => {
+    const check = () => setTodayKey(toDateKey(new Date()));
+    const timer = window.setInterval(check, 30_000);
+    // スリープから復帰した直後は間隔タイマーが遅れるので、戻ってきた時点でも見る
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  const electionStatus = useMemo(
+    () => getElectionPeriodStatus(profile, schedules),
+    // todayKey は日付が変わったことの合図。値そのものは使わない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile, schedules, todayKey]
+  );
+  const isVotingDay = electionStatus.phase === "voting_day";
+  const isCampaignPeriod = electionStatus.phase === "campaign";
 
   // Facebook/LINE公式は読み手も文体も違うため、下書き生成時点から別々の文面を
   // 持てるようにしている（PostDraftModel.content / lineContent）。ここでも
@@ -65,14 +83,20 @@ function PostEditInner() {
   const [showPreview, setShowPreview] = useState(false);
 
   const combinedText = `${toFacebook ? facebookText : ""}\n${toLine ? lineText : ""}`;
-  const suggestedHashtags = useMemo(() => suggestHashtags(combinedText), [combinedText]);
+  // 自治体名は明示設定→議会名からの推定の順に決まる。決められなければ
+  // 自治体のタグは出さない（他自治体の議員に誤った地名が出ていた対応）。
+  const municipality = useMemo(() => resolveMunicipality(profile), [profile]);
+  const suggestedHashtags = useMemo(
+    () => suggestHashtags(combinedText, municipality),
+    [combinedText, municipality]
+  );
   const allChecked = checkedItems.size === checklistItems.length;
   const canSubmit =
     (toFacebook ? facebookText.trim() !== "" : true) &&
     (toLine ? lineText.trim() !== "" : true) &&
     (toFacebook || toLine) &&
     allChecked &&
-    !isElectionDay;
+    !isVotingDay;
 
   const tagSuffix = useMemo(() => {
     const tags = [...selectedTags].join(" ");
@@ -99,12 +123,10 @@ function PostEditInner() {
   // 各プラットフォーム側に任せる（「投稿する」ボタンで実際に投稿されるかのような
   // 誤解を避けるため）。
   async function copyText(text: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(`${label}向けの文章をコピーしました`);
-    } catch {
-      showToast("コピーできませんでした。文章を選択してコピーしてください");
-    }
+    // クリップボードAPIが使えない環境（社内LANのhttp配信等）でも、
+    // copyToClipboard 側が非表示のtextarea経由で写す
+    if (await copyToClipboard(text)) showToast(`${label}向けの文章をコピーしました`);
+    else showToast("コピーできませんでした。お手数ですが印刷や画面の共有をご利用ください");
   }
 
   function markAsPosted() {
@@ -116,21 +138,32 @@ function PostEditInner() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/posting")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-lg font-bold">投稿文を作成</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-4">
-        {isElectionDay && (
+      <div className="content-form flex-1 overflow-y-auto p-4">
+        {isVotingDay && (
           <div className="mb-4 flex items-start gap-2.5 rounded-card border-2 border-error bg-error/8 p-3.5 text-error">
             <Ban size={20} className="mt-0.5 shrink-0" />
             <div>
-              <p className="font-bold">本日は{blockReasonLabel}のため投稿できません</p>
+              <p className="font-bold">本日は投票日のため投稿できません</p>
               <p className="mt-1 text-sm leading-relaxed">
-                公職選挙法は選挙運動が許される期間・表現を制限しています。活動報告のつもりの投稿でも選挙運動と見なされるおそれがあるため、投稿は翌日以降に行ってください。
+                公職選挙法は投票日当日の選挙運動を禁止しています。活動報告のつもりの投稿でも選挙運動と見なされるおそれがあるため、投稿は翌日以降に行ってください。
+              </p>
+            </div>
+          </div>
+        )}
+        {isCampaignPeriod && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-card border-2 border-warning bg-warning/8 p-3.5 text-warning">
+            <TriangleAlert size={20} className="mt-0.5 shrink-0" />
+            <div>
+              <p className="font-bold">選挙運動期間中です（投票日は{electionStatus.electionDay}）</p>
+              <p className="mt-1 text-sm leading-relaxed">
+                公示日（{electionStatus.publicNoticeDay}）から投票日前日までは、候補者ご本人によるSNSでの選挙運動が認められています。一方で、この期間の投稿は通常の活動報告であっても選挙運動と受け取られやすくなります。投票依頼にあたる表現や、第三者による転載の扱いにご注意ください。
               </p>
             </div>
           </div>
@@ -158,7 +191,7 @@ function PostEditInner() {
         ) : (
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold"
+            className="flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-line-strong font-semibold"
           >
             <ImageIcon size={18} />
             写真を添付
@@ -167,7 +200,7 @@ function PostEditInner() {
 
         <h2 className="mb-1 mt-4 font-bold">配信先・文面</h2>
 
-        <div className="rounded-card border-2 border-neutral-gray bg-white p-3">
+        <div className="rounded-card border-2 border-line-strong bg-white p-3">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={toFacebook} onChange={(e) => setToFacebook(e.target.checked)} />
             <Share2 size={20} className="text-primary-blue" />
@@ -183,15 +216,15 @@ function PostEditInner() {
               rows={5}
               placeholder="Facebook向けの投稿文"
               autoFocus={!draft}
-              className="mt-2 w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="mt-2 w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           )}
         </div>
 
-        <div className="mt-3 rounded-card border-2 border-neutral-gray bg-white p-3">
+        <div className="mt-3 rounded-card border-2 border-line-strong bg-white p-3">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={toLine} onChange={(e) => setToLine(e.target.checked)} />
-            <MessageCircle size={20} className="text-brand-green" />
+            <MessageCircle size={20} className="text-primary-blue" />
             <span className="font-bold">LINE公式</span>
           </label>
           {toLine && (
@@ -203,7 +236,7 @@ function PostEditInner() {
               }}
               rows={5}
               placeholder="LINE公式向けの投稿文"
-              className="mt-2 w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="mt-2 w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           )}
         </div>
@@ -225,7 +258,7 @@ function PostEditInner() {
                   })
                 }
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  selected ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                  selected ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                 }`}
               >
                 {tag}
@@ -234,7 +267,7 @@ function PostEditInner() {
           })}
         </div>
 
-        <div className="mt-4 rounded-card border-[1.5px] border-neutral-gray bg-white p-3 shadow-card">
+        <div className="mt-4 rounded-card border-[1.5px] border-line-strong bg-white p-3 shadow-card">
           <div className="flex items-center gap-2 font-bold">
             <ListChecks size={20} className="text-primary-blue" />
             投稿前チェックリスト
@@ -260,7 +293,7 @@ function PostEditInner() {
                 >
                   <span
                     className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-input border-2 ${
-                      checked ? "border-brand-green bg-brand-green text-white" : "border-neutral-gray"
+                      checked ? "border-primary-blue bg-primary-blue text-white" : "border-line-strong"
                     }`}
                   >
                     {checked && <Check size={13} />}
@@ -275,7 +308,7 @@ function PostEditInner() {
         <button
           onClick={() => setShowPreview(true)}
           disabled={!canSubmit}
-          className="mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold disabled:opacity-40"
+          className="mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-line-strong font-semibold disabled:opacity-40"
         >
           <Eye size={18} />
           投稿イメージを見る
@@ -295,7 +328,7 @@ function PostEditInner() {
               <button
                 onClick={() => window.open("https://www.facebook.com/", "_blank", "noopener,noreferrer")}
                 aria-label="Facebookを開く"
-                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-neutral-gray px-3.5 text-text-secondary"
+                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-line-strong px-3.5 text-text-secondary"
               >
                 <ExternalLink size={18} />
               </button>
@@ -306,7 +339,7 @@ function PostEditInner() {
               <button
                 onClick={() => copyText(finalLineContent, "LINE公式")}
                 disabled={!canSubmit}
-                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-brand-green font-semibold text-brand-green disabled:opacity-40"
+                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue disabled:opacity-40"
               >
                 <Copy size={18} />
                 LINE公式文をコピー
@@ -314,7 +347,7 @@ function PostEditInner() {
               <button
                 onClick={() => window.open("https://manager.line.biz/", "_blank", "noopener,noreferrer")}
                 aria-label="LINE公式アカウント管理画面を開く"
-                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-neutral-gray px-3.5 text-text-secondary"
+                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-line-strong px-3.5 text-text-secondary"
               >
                 <ExternalLink size={18} />
               </button>
@@ -328,7 +361,7 @@ function PostEditInner() {
         <button
           onClick={markAsPosted}
           disabled={!canSubmit}
-          className="mt-3 flex h-tap-target w-full items-center justify-center rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="mt-3 flex h-tap-target w-full items-center justify-center rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           投稿済みとして記録する
         </button>
@@ -366,13 +399,13 @@ function PostPreviewOverlay({
   const authorName = useAppStore((s) => s.profile.displayName);
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-scaffold-bg">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={onClose} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-lg font-bold">投稿イメージ</h1>
       </header>
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="content-form flex-1 overflow-y-auto p-4">
         {toFacebook && (
           <SocialCard
             icon={Share2}
@@ -387,7 +420,7 @@ function PostPreviewOverlay({
           <div className="mt-6">
             <SocialCard
               icon={MessageCircle}
-              iconColor="bg-brand-green"
+              iconColor="bg-primary-blue"
               label="LINE公式"
               content={lineContent}
               authorName={authorName}
@@ -421,7 +454,7 @@ function SocialCard({
   return (
     <div>
       <p className="mb-2 font-bold">{label}</p>
-      <div className="rounded-card border-2 border-neutral-gray bg-white">
+      <div className="rounded-card border-2 border-line-strong bg-white">
         <div className="flex items-center gap-2 p-3">
           <span className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${iconColor}`}>
             <Icon size={18} />
@@ -440,7 +473,7 @@ function SocialCard({
             <ImageIcon size={40} className="text-text-secondary" />
           </div>
         )}
-        <hr className="border-neutral-gray" />
+        <hr className="border-line-strong" />
         <div className="flex justify-around p-2 text-text-secondary">
           <span>いいね</span>
           <span>コメント</span>

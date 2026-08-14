@@ -25,7 +25,7 @@ function MeetingCard({ meeting, showJoin, isPast = false }: { meeting: ScheduleM
   return (
     <div className="mb-2 rounded-card bg-white p-4 shadow-card">
       <div className="flex items-center gap-1.5">
-        <Video size={16} className={isPast ? "text-text-secondary" : "text-brand-green"} />
+        <Video size={16} className={isPast ? "text-text-secondary" : "text-primary-blue"} />
         <span className={`font-bold ${isPast ? "text-text-secondary" : ""}`}>{dateLabel}</span>
         {isPast && <span className="ml-2 text-xs text-text-secondary">完了</span>}
       </div>
@@ -35,8 +35,8 @@ function MeetingCard({ meeting, showJoin, isPast = false }: { meeting: ScheduleM
         <button
           onClick={() => window.open(meeting.meetingUrl, "_blank", "noopener,noreferrer")}
           disabled={!joinActive || !meeting.meetingUrl}
-          className={`mt-3 h-tap-target w-full rounded-input font-bold ${
-            joinActive ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+          className={`content-action mt-3 h-tap-target w-full rounded-input font-bold ${
+            joinActive ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
           }`}
         >
           参加する →
@@ -77,7 +77,7 @@ export default function MeetingsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center justify-between app-header px-2 text-white">
         <div className="flex items-center gap-2">
           <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
             <ArrowLeft size={20} />
@@ -92,7 +92,7 @@ export default function MeetingsPage() {
       <div className="flex-1 overflow-y-auto p-4">
         <button
           onClick={() => setSheetOpen(true)}
-          className="flex w-full items-center gap-3 rounded-card bg-gradient-primary p-4 text-white shadow-raised"
+          className="flex w-full items-center gap-3 rounded-card bg-primary-blue p-4 text-white"
         >
           <Link2 size={28} />
           <div className="min-w-0 flex-1 text-left">
@@ -104,7 +104,7 @@ export default function MeetingsPage() {
 
         {today.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">今日の会議</h2>
+            <h2 className="mb-2 mt-6 sec-title">今日の会議</h2>
             {today.map((m) => (
               <MeetingCard key={m.id} meeting={m} showJoin />
             ))}
@@ -112,7 +112,7 @@ export default function MeetingsPage() {
         )}
         {upcoming.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">予定されている会議</h2>
+            <h2 className="mb-2 mt-6 sec-title">予定されている会議</h2>
             {upcoming.map((m) => (
               <MeetingCard key={m.id} meeting={m} showJoin={false} />
             ))}
@@ -120,7 +120,7 @@ export default function MeetingsPage() {
         )}
         {past.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">過去の会議（直近7日間）</h2>
+            <h2 className="mb-2 mt-6 sec-title">過去の会議（直近7日間）</h2>
             {past.map((m) => (
               <MeetingCard key={m.id} meeting={m} showJoin={false} isPast />
             ))}
@@ -132,7 +132,7 @@ export default function MeetingsPage() {
 
         <button
           onClick={() => router.push("/meetings/create")}
-          className="mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue"
+          className="content-action mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue"
         >
           <PlusCircle size={18} />
           新しい会議を作成

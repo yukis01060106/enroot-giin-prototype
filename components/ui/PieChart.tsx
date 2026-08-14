@@ -63,7 +63,9 @@ export function PieChartLegend({ data, keyOrder }: { data: Record<string, number
   const entries = Object.entries(data);
   const order = keyOrder ?? entries.map(([k]) => k);
   return (
-    <div className="flex flex-col gap-1">
+    /* 縦1列だと、シェルが広がったときに円グラフの右へ短い凡例が細長く並ぶだけで
+       カード内に大きな空白が残る。幅に余裕がある画面では段組みにして横を使う。 */
+    <div className="flex flex-col gap-1 sm:grid sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-3">
       {entries.map(([key, value]) => (
         <div key={key} className="flex items-center gap-1.5 text-sm">
           <span

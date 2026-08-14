@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { WizardShell } from "@/components/gikai/WizardShell";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 import * as gikai from "@/lib/gikaiDraftMockService";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 const stepTitles = ["対象期間の確認", "収支報告書プレビュー"];
 const secretaryTips = [
@@ -80,6 +82,8 @@ export default function ExpenseReportPage() {
       onBack={() => setStep((s) => s - 1)}
       onNext={goNext}
     >
+      {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       {step === 0 && (
         <div className="flex flex-wrap gap-2">
           {periods.map((p) => (
@@ -87,7 +91,7 @@ export default function ExpenseReportPage() {
               key={p}
               onClick={() => setPeriod(p)}
               className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                period === p ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                period === p ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               {p}
@@ -104,16 +108,18 @@ export default function ExpenseReportPage() {
           <div className="no-print flex gap-2">
             <button
               onClick={() => window.print()}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               PDF出力
             </button>
             <button
               onClick={async () => {
-                await navigator.clipboard.writeText(report);
-                showToast("テキストをコピーしました");
+                // 失敗しても黙って終わらせない。クリップボードAPIが使えない環境では
+                // copyToClipboard 側が非表示のtextarea経由で写す
+                if (await copyToClipboard(report)) showToast("テキストをコピーしました");
+                else showToast("コピーできませんでした。お手数ですが印刷をご利用ください");
               }}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               テキストをコピー
             </button>

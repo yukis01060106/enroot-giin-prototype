@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mic, Loader2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { MockDataNotice } from "@/components/MockDataNotice";
 
 const mockVoiceContacts = [
   {
@@ -99,7 +100,7 @@ export default function ContactVoiceAddPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/contacts")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -109,9 +110,16 @@ export default function ContactVoiceAddPage() {
       <div className="flex-1 overflow-y-auto p-6">
         {!transcript ? (
           <div className="flex h-full flex-col items-center justify-center gap-8">
+            {/*
+              録音UIは作り込まれている一方、認識結果は固定3件からの乱択で、
+              話した内容とは無関係。名刺スキャンと同じ形式で先に断っておく。
+            */}
+            <MockDataNotice>
+              音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの名刺情報が入ります。
+            </MockDataNotice>
             {transcribing ? (
               <>
-                <Loader2 size={32} className="animate-spin text-brand-green" />
+                <Loader2 size={32} className="animate-spin text-primary-blue" />
                 <p className="text-lg font-bold">文字に変換しています…</p>
               </>
             ) : (
@@ -122,7 +130,7 @@ export default function ContactVoiceAddPage() {
                 <button
                   onClick={toggle}
                   className={`flex h-32 w-32 items-center justify-center rounded-full transition-transform ${
-                    recording ? "scale-110 bg-error" : "bg-brand-green"
+                    recording ? "scale-110 bg-error" : "bg-primary-blue"
                   }`}
                 >
                   <Mic size={56} className="text-white" />
@@ -133,13 +141,16 @@ export default function ContactVoiceAddPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-4">
+            <MockDataNotice>
+              読み取り機能が未接続のため、サンプルデータを表示しています。内容を書き換えて保存してください。
+            </MockDataNotice>
             <div className="rounded-card bg-white p-3 text-sm text-text-secondary shadow-card">「{transcript}」</div>
             <div>
               <label className="mb-1 block font-semibold">名前 *</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -147,7 +158,7 @@ export default function ContactVoiceAddPage() {
               <input
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -155,7 +166,7 @@ export default function ContactVoiceAddPage() {
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -163,7 +174,7 @@ export default function ContactVoiceAddPage() {
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -171,13 +182,13 @@ export default function ContactVoiceAddPage() {
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <button
               onClick={save}
               disabled={!name.trim()}
-              className="h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+              className="h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
             >
               保存する
             </button>

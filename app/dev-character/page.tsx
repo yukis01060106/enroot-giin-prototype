@@ -48,7 +48,7 @@ export default function DevCharacterPage() {
       >
         読み上げる
       </button>
-      <button className="h-tap-target rounded-input bg-neutral-gray px-6 font-bold" onClick={stop}>
+      <button className="h-tap-target rounded-input border border-line-strong bg-white px-6 font-bold" onClick={stop}>
         止める
       </button>
       <div className="mt-4 flex flex-col items-center gap-2 border-t pt-4">
@@ -56,7 +56,7 @@ export default function DevCharacterPage() {
           TTS非対応/無音環境（ヘッドレスブラウザ等）でも見た目を確認できる手動トグル
         </p>
         <button
-          className="h-tap-target rounded-input bg-brand-green px-6 font-bold text-white"
+          className="h-tap-target rounded-input bg-primary-blue px-6 font-bold text-white"
           onClick={() => {
             setManualMode(true);
             setManualViseme((v) => (v === "open" ? "closed" : "open"));

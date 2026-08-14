@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
+import { showToast } from "@/lib/notReady";
+import { toYmd } from "@/lib/formatDate";
+import { googleCalendarService } from "@/lib/googleCalendarService";
 import type {
   BenchmarkAccountModel,
   ExpenseModel,
   GikaiTemplateModel,
+  MemoModel,
   PersonModel,
   PostDraftModel,
   RecordModel,
   RecordCategory,
+  ResidentModel,
+  ResidentSupportLevel,
+  ResidentVisitModel,
   ScheduleModel,
   ScheduleSpecialType,
+  SecretaryMessageDraft,
   SecretaryMessageModel,
   TodoModel,
   TodoPriority,
@@ -25,6 +33,105 @@ export const monthlyExpenseBudget = 100000;
 export const weeklyPostingTarget = 2;
 
 const DEFAULT_PRESET_PERSON_TAGS = ["町内会", "PTA", "商工会", "後援会", "支援者", "議員", "行政"];
+
+/** AI秘書チャットで保持する会話の上限件数（超えた分は古い方から捨てる）。 */
+const MAX_SECRETARY_MESSAGES = 200;
+
+/**
+ * ログインしてから自動ログアウトするまでの時間。
+ *
+ * 起点はログイン時刻で、操作しても延びない（＝丸一日開きっぱなしにはならない）。
+ * 議員の1日の活動（朝から議会・視察・訪問まで）が途中で切れない長さとして8時間。
+ * 設定では変えられない。
+ */
+export const SESSION_MAX_HOURS = 8;
+export const SESSION_MAX_MS = SESSION_MAX_HOURS * 3_600_000;
+
+/**
+ * セッションが期限切れかどうか。
+ *
+ * 開始時刻が分からないものは切れている扱いにする。login() を通れば必ず入る値
+ * なので、無い＝正規の手順で作られていないセッション。
+ */
+export function isSessionExpired(sessionStartedAt: string | null): boolean {
+  if (!sessionStartedAt) return true;
+  return Date.now() - new Date(sessionStartedAt).getTime() >= SESSION_MAX_MS;
+}
+
+/**
+ * 招待コードを作る。
+ *
+ * 紙やLINEで口頭・手打ちされる可能性があるため、見間違えやすい文字
+ * （0/O、1/I/L）を除いた英数字から選ぶ。本実装ではサーバー側で発行・検証する。
+ */
+function generateInviteCode(): string {
+  const alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  const bytes =
+    typeof crypto !== "undefined" && crypto.getRandomValues
+      ? crypto.getRandomValues(new Uint32Array(12))
+      : Array.from({ length: 12 }, () => Math.floor(Math.random() * 0xffffffff));
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  // 4文字ずつ区切って読み上げ・書き写しをしやすくする
+  return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8, 12).join("")}`;
+}
+
+/**
+ * 行の所有者を表すユーザーIDを発行する。
+ *
+ * 認証がモックのうちは、この端末の中だけで意味を持つ識別子でよい。それでも
+ * 形式は UUID にそろえてある。Supabase Auth へ移ると userId は auth.users.id
+ * （UUID）になるため、形が違うと移行時に全行の値を作り替える羽目になる。
+ *
+ * **発行する場所はここ1か所だけ。** 呼び出し側は ensureUserId() を通す。
+ * Supabase 導入時に差し替えるのはこの関数の中身だけで済む。
+ */
+function generateUserId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // randomUUID が無い環境（古いSafari等）向け。形だけ合わせる
+  const hex = (n: number) =>
+    Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+}
+
+/**
+ * 保存データの中で「行の集まり」を持つキー。v1→v2 の userId 付与で使う。
+ *
+ * specialSchedules も含める。v0 由来の投票日・公示日がここに残っている端末が
+ * あり、ensureSeedData() が schedules へ合流させるまで生き続けるため、
+ * ここを飛ばすと userId の無い予定が後から本体へ混ざる。
+ */
+const USER_SCOPED_LIST_KEYS = [
+  "persons",
+  "records",
+  "schedules",
+  "todos",
+  "memos",
+  "expenses",
+  "postDrafts",
+  "benchmarkAccounts",
+  "gikaiTemplates",
+  "residents",
+  "secretaryMessages",
+  "specialSchedules",
+] as const;
+
+/**
+ * 「今週のSNS発信」の集計対象となる週の開始日（月曜0時）をYYYY-MM-DDで返す。
+ *
+ * 発信回数は以前アプリを開くたびにseedDataで作り直されており、週をまたいで
+ * 数え続ける心配が無かった。業務データを永続化するようになった今、これを
+ * そのまま持ち越すと「今週の発信」が去年からの累計になってしまうため、
+ * 週が変わったことを検出できるよう基準日を一緒に保存する。
+ */
+function currentWeekStart(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  // getDay()は日曜が0。月曜始まりにそろえる
+  const daysSinceMonday = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - daysSinceMonday);
+  return toYmd(d);
+}
 
 export type PlanTier = "free" | "light" | "standard" | "premium" | "voice";
 export const planTierLabels: Record<PlanTier, string> = {
@@ -52,6 +159,11 @@ interface AppState {
   persons: PersonModel[];
   schedules: ScheduleModel[];
   todos: TodoModel[];
+  /**
+   * メモ。日付に紐付く覚え書きで、/memo の一覧とカレンダーの両方から
+   * 同じものを読み書きする（記録＝RecordModel とは別。MemoModel の注記参照）。
+   */
+  memos: MemoModel[];
   expenses: ExpenseModel[];
   postDrafts: PostDraftModel[];
   benchmarkAccounts: BenchmarkAccountModel[];
@@ -60,24 +172,81 @@ interface AppState {
   profile: UserProfileModel;
   gikaiTemplates: GikaiTemplateModel[];
   /**
-   * 投票日・公示日としてカレンダー登録された予定だけを別途保持し、永続化する。
-   * schedules自体は他のモックデータ同様アプリ再読み込みのたびにリセットされるが、
-   * 投票日・公示日はSNS投稿ブロックという実運用上の意味を持つため、
-   * プロフィールの投票日設定（永続化される）と同じくらい消えては困る情報。
-   * ハイドレーション完了後（useStoreHydrated）にschedulesへマージし直す。
+   * 町民（戸別訪問の対象）。名刺管理の persons とは別に持つ。
+   * あちらは交換した名刺、こちらは地域を回るための訪問先。
+   */
+  residents: ResidentModel[];
+  addResident: (params: {
+    name: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+    phone?: string;
+    memo?: string;
+    supportLevel?: ResidentSupportLevel;
+  }) => ResidentModel;
+  updateResident: (
+    id: string,
+    params: {
+      name?: string;
+      address?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      phone?: string;
+      memo?: string;
+      supportLevel?: ResidentSupportLevel;
+    }
+  ) => void;
+  removeResident: (id: string) => void;
+  /** 戸別訪問の記録を1件追加する。 */
+  addResidentVisit: (residentId: string, params: { met: boolean; note?: string }) => void;
+  removeResidentVisit: (residentId: string, visitId: string) => void;
+  /**
+   * 【v0からの移行専用】投票日・公示日としてカレンダー登録された予定の退避先。
+   *
+   * かつては schedules がアプリ再読み込みのたびにリセットされる仕様だったため、
+   * SNS投稿ブロックという実運用上の意味を持つ投票日・公示日だけを、ここに
+   * 別途コピーして永続化していた。現在は schedules 自体が永続化されるので
+   * この二重管理は不要になり、新規の書き込みは行わない。
+   *
+   * v0の保存データを持つ既存ユーザーからこの一覧を引き継ぐためだけに残して
+   * あり、ensureSeedData() が schedules へ合流させた時点で空になる。
    */
   specialSchedules: ScheduleModel[];
-  mergeSpecialSchedules: () => void;
+  /**
+   * 業務データを一度でも投入したか。永続化される。
+   *
+   * このフラグが false のときだけ、ハイドレーション後に seedData() で
+   * サンプルデータを投入する（＝初回起動時のみ）。以前は起動のたびに
+   * seedData() を流し込んでいたため、議員が消したサンプルが何度でも復活し、
+   * 逆に議員が入力したデータは毎回消えていた。
+   */
+  dataSeeded: boolean;
+  /** 初回起動時のみサンプルデータを投入する。useStoreHydrated から一度だけ呼ばれる。 */
+  ensureSeedData: () => void;
+  /**
+   * weeklyFacebookCount / weeklyLineCount が対象としている週の開始日（月曜、YYYY-MM-DD）。
+   * 起動時にこれが今週と違えばカウントを0に戻す。
+   */
+  weeklyCountsWeekStart: string;
+  /** 週が変わっていれば「今週のSNS発信」のカウントを0に戻す。 */
+  rollWeeklyCounts: () => void;
   /**
    * AI秘書チャットの会話履歴。以前はページのローカルstateだったため、タブを
    * 切り替えて秘書画面に戻るたびに会話が消え、挨拶と期限切れToDoの確認が
-   * 毎回最初からやり直しになっていた。他の画面同様ストアに置くことで、
-   * セッション中（アプリの再読み込みまで）は会話が保持されるようにする。
+   * 毎回最初からやり直しになっていた。他の画面同様ストアに置くことで会話が
+   * 保持されるようにする。
    */
   secretaryMessages: SecretaryMessageModel[];
+  /**
+   * 会話を差し替える。userId は受け取った時点でストアが押すので、
+   * 呼び出し側は省略してよい（SecretaryMessageDraft のコメント参照）。
+   */
   setSecretaryMessages: (
-    update: SecretaryMessageModel[] | ((prev: SecretaryMessageModel[]) => SecretaryMessageModel[])
+    update: SecretaryMessageDraft[] | ((prev: SecretaryMessageModel[]) => SecretaryMessageDraft[])
   ) => void;
+  /** 起動時に会話履歴を直近ぶんへ切り詰める（永続化された履歴の際限ない肥大化を防ぐ）。 */
+  trimSecretaryHistory: () => void;
 
   /** 名刺管理のタグ候補。設定画面（/settings/tags）から追加・削除できる。 */
   presetPersonTags: string[];
@@ -92,12 +261,89 @@ interface AppState {
   defaultMeetingDurationMin: number;
   updateMeetingDefaults: (params: { provider?: "google_meet" | "zoom"; durationMin?: number }) => void;
 
-  /** 設定画面「アカウント削除」用。プロフィール以外の全データを初期状態に戻し、オンボーディングからやり直させる。 */
+  /** 設定画面「アカウント削除」用。保存されている全データを消し、オンボーディングからやり直させる。 */
   resetAllData: () => void;
 
   /** ねっこの会の次回開催（ISO日時）への参加登録。日時ごとに管理するので、開催が終われば自然に未登録へ戻る。 */
   nekkoRsvpFor: string | null;
   setNekkoRsvp: (dateIso: string | null) => void;
+  /**
+   * 参加登録に伴ってカレンダーへ入れた予定のID。
+   * 予定を編集できるようになったため、タイトルと開始時刻で引き当てる方式では
+   * 一度でも直された時点で見失い、取り消しても予定だけ残ってしまう。
+   */
+  nekkoScheduleId: string | null;
+  setNekkoScheduleId: (id: string | null) => void;
+
+  /**
+   * ログイン済みかどうか。
+   *
+   * 認証はまだ本物ではなく、入力内容の検証もサーバーとの通信も行わない
+   * 「見た目のモック」（Supabase Auth へ差し替えるまでの仮置き）。それでも
+   * 状態としては持つ必要がある。ログアウト・自動ログアウト・アカウント削除が
+   * 「ログイン画面に戻る」という形で成立しないと、画面だけ作っても動作を
+   * 確かめられないため。
+   */
+  isAuthenticated: boolean;
+  /** ログインの完了。メールアドレスは表示用に控えるだけで検証はしない。 */
+  login: (params: { email: string }) => void;
+  logout: () => void;
+  /**
+   * 新規アカウントの作成。
+   *
+   * ログアウトしてもこの端末のデータは残す仕様なので、別の議員が同じ端末で
+   * 登録したときに前の議員の名刺・相談記録・経費をそのまま引き継いでしまう。
+   * 新規作成は必ず空から始める。
+   */
+  startNewAccount: (params: { email: string; displayName: string }) => void;
+  /** ログイン中のメールアドレス（表示用）。 */
+  authEmail: string | null;
+
+  /**
+   * 業務データの行に付ける所有者ID。
+   *
+   * Supabase の RLS が「行の user_id とログイン中のユーザーが一致するか」で
+   * 判定するため、テーブルを作る前にデータモデル側へ入れておく必要がある
+   * （doc/review-2026-08-06.md のレビュー 2-4）。今はモックの端末内識別子で、
+   * Supabase Auth 導入時に auth.users.id をそのまま入れる形に置き換わる。
+   *
+   * ログアウトでは消さない（authEmail と同じ扱い。同じ議員が入り直したときに
+   * 既存データの userId と食い違うと、移行後の突き合わせができなくなる）。
+   * アカウント削除と新規アカウント作成では、前の議員のIDを引き継がない。
+   */
+  currentUserId: string | null;
+  /**
+   * これから作る行に付ける userId を返す。未発行なら発行する。
+   *
+   * ログイン前でも seedData でサンプルが入るため、「必ず値がある」ことを
+   * ここで保証する。null チェックを各 add* に散らすより、入口を1つにする方が
+   * 「userId の無い行が生まれない」ことを読んで確かめやすい。
+   */
+  ensureUserId: () => string;
+
+  /**
+   * ログインした時刻（ISO 8601）。未ログインなら null。
+   *
+   * ここから SESSION_MAX_HOURS が過ぎたら自動ログアウトする。アプリを閉じて
+   * いる間の経過も見るため、メモリ上のタイマーではなく永続化した時刻で判定する。
+   */
+  sessionStartedAt: string | null;
+
+  /**
+   * 発行済みの招待コード。他の議員に配るためのもの。
+   *
+   * 認証がモックのうちはコードの検証まではしない（登録画面に受け取った
+   * コードを表示するところまで）。本実装では発行・検証ともサーバー側へ移す。
+   */
+  activeInviteCode: string | null;
+  issueInviteCode: () => string;
+
+  /**
+   * 「この画面には住民の個人情報が含まれます」の注意を一度でも見せたか。
+   * 毎回出すと読まれなくなるため、初回だけ表示する。
+   */
+  privacyNoticeAcknowledged: boolean;
+  acknowledgePrivacyNotice: () => void;
 
   /**
    * Flutter版 main.dart が SharedPreferences から同期読みしていた2つのフラグ。
@@ -115,14 +361,33 @@ interface AppState {
     categories: RecordCategory[];
     aiConfidence?: number;
     photoUrl?: string;
+    /** 相談の相手。人物詳細の「関連する相談」に出る。 */
+    relatedPersonId?: string;
   }) => void;
+  /**
+   * 記録を人物に紐付ける／外す（null で解除）。
+   *
+   * これまで relatedPersonId を後から設定する手段が無く、人物詳細の
+   * 「関連する相談」はサンプルの1件を除いて永久に空だった。
+   */
+  setRecordRelatedPerson: (recordId: string, personId: string | null) => void;
   addSchedule: (params: {
     title: string;
     location?: string;
     startAt: string;
     endAt?: string;
     scheduleType?: ScheduleSpecialType;
-  }) => void;
+  }) => ScheduleModel;
+  updateSchedule: (
+    id: string,
+    params: {
+      title?: string;
+      location?: string;
+      startAt?: string;
+      endAt?: string | null;
+      scheduleType?: ScheduleSpecialType | null;
+    }
+  ) => void;
   removeSchedule: (id: string) => void;
   addMeeting: (params: {
     title: string;
@@ -130,10 +395,25 @@ interface AppState {
     startAt: string;
     endAt?: string;
   }) => ScheduleModel;
-  addTodo: (params: { title: string; dueDate?: string; priority?: TodoPriority }) => void;
+  addTodo: (params: { title: string; description?: string; dueDate?: string; priority?: TodoPriority }) => void;
   toggleTodo: (id: string) => void;
-  updateTodo: (id: string, params: { title?: string; dueDate?: string | null; priority?: TodoPriority }) => void;
+  /**
+   * ToDoを完了にする（すでに完了なら何もしない）。
+   *
+   * 秘書チャットの確認チップ用。toggleTodo だと、別の画面で先に完了にした
+   * ToDoのチップを押したときに未完了へ戻してしまう（会話履歴が永続化された
+   * ことで、古いチップが残り続けるようになったため現実に起こる）。
+   */
+  completeTodo: (id: string) => void;
+  updateTodo: (
+    id: string,
+    params: { title?: string; description?: string | null; dueDate?: string | null; priority?: TodoPriority }
+  ) => void;
   removeTodo: (id: string) => void;
+  /** メモを1件追加する（日付は YYYY-MM-DD。省略時は今日）。 */
+  addMemo: (params: { content: string; date?: string }) => MemoModel;
+  updateMemo: (id: string, params: { content?: string; date?: string }) => void;
+  removeMemo: (id: string) => void;
   addBenchmarkAccount: (params: {
     name: string;
     platform: string;
@@ -211,8 +491,73 @@ function mockZoomUrl(): string {
   return `https://zoom.us/j/${id}`;
 }
 
-/** Flutter版 _seedData の1:1移植。アプリ起動のたびに再生成される（profile以外は非永続）。 */
-function seedData(profile: UserProfileModel) {
+/**
+ * 業務データのフィールドをすべて空にした初期値。
+ *
+ * ストアの初期値はこちらを使い、サンプルデータ（seedData）は
+ * ハイドレーション後に「初回起動のときだけ」投入する（ensureSeedData）。
+ * 初期値の側に seedData を置いてしまうと、保存済みの空配列が浅いマージで
+ * 上書きされず、議員が消したサンプルが復活してしまう。
+ */
+function emptyData() {
+  return {
+    persons: [] as PersonModel[],
+    records: [] as RecordModel[],
+    schedules: [] as ScheduleModel[],
+    todos: [] as TodoModel[],
+    memos: [] as MemoModel[],
+    expenses: [] as ExpenseModel[],
+    postDrafts: [] as PostDraftModel[],
+    benchmarkAccounts: [] as BenchmarkAccountModel[],
+    gikaiTemplates: [] as GikaiTemplateModel[],
+    residents: [] as ResidentModel[],
+    secretaryMessages: [] as SecretaryMessageModel[],
+    weeklyFacebookCount: 0,
+    weeklyLineCount: 0,
+    profile: defaultProfile,
+  };
+}
+
+/**
+ * 業務データも設定も持たない、まっさらなアカウントの状態。
+ *
+ * アカウント削除と新規アカウント作成の両方で使う。どちらも「この端末に残って
+ * いる前のアカウントの内容を一切引き継がない」ことが要点で、片方だけ消し漏れる
+ * と別の議員の名刺や相談記録がそのまま見えてしまう。
+ */
+function emptyAccountState() {
+  return {
+    ...emptyData(),
+    presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
+    planTier: "free" as PlanTier,
+    defaultMeetingProvider: "google_meet" as const,
+    defaultMeetingDurationMin: 30,
+    onboardingComplete: false,
+    hasOpenedHome: false,
+    nekkoRsvpFor: null,
+    nekkoScheduleId: null,
+    specialSchedules: [] as ScheduleModel[],
+    weeklyCountsWeekStart: currentWeekStart(),
+    activeInviteCode: null,
+    privacyNoticeAcknowledged: false,
+    /*
+     * 所有者IDも引き継がない。アカウント削除ならもう持ち主が居ないし、
+     * 新規作成なら別人なので、前の議員のIDを使い回すと Supabase へ移した
+     * ときに他人の行として並ぶ。新規作成側で改めて発行する。
+     */
+    currentUserId: null as string | null,
+  };
+}
+
+/**
+ * サンプルデータの下書き用の型。userId はここでは書かず、最後にまとめて押す。
+ * 25件ぶんの literal すべてに同じ値を書き写すのは読みづらく、書き漏らしにも気づけない。
+ */
+type Seed<T> = Omit<T, "userId">;
+type SeedResident = Omit<ResidentModel, "userId" | "visits"> & { visits: Seed<ResidentVisitModel>[] };
+
+/** Flutter版 _seedData の1:1移植。初回起動時に一度だけ投入するサンプルデータ。 */
+function seedData(profile: UserProfileModel, userId: string) {
   const now = new Date();
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86400000).toISOString();
   const daysFromNow = (d: number, h = 0) =>
@@ -228,7 +573,7 @@ function seedData(profile: UserProfileModel) {
   const clampDay = (offset: number) =>
     new Date(now.getFullYear(), now.getMonth(), Math.min(Math.max(now.getDate() - offset, 1), now.getDate())).toISOString();
 
-  const persons: PersonModel[] = [
+  const persons: Seed<PersonModel>[] = [
     {
       id: "p1",
       name: "田中太郎",
@@ -260,7 +605,7 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const records: RecordModel[] = [
+  const records: Seed<RecordModel>[] = [
     {
       id: "r1",
       content: "本町一丁目の道路の街灯が切れているとの相談。田中さんから連絡。",
@@ -282,7 +627,7 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const schedules: ScheduleModel[] = [
+  const schedules: Seed<ScheduleModel>[] = [
     { id: "s1", title: "本会議", location: "議会棟 本会議場", startAt: atTime(10, 0) },
     { id: "s2", title: "商工会議所 懇談会", location: "大牟田商工会議所", startAt: atTime(15, 0) },
     {
@@ -311,8 +656,16 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const todos: TodoModel[] = [
-    { id: "t1", title: "街灯修繕を道路課に連絡", dueDate: atTime(0, 0), isCompleted: false, priority: "high" },
+  const todos: Seed<TodoModel>[] = [
+    {
+      id: "t1",
+      title: "街灯修繕を道路課に連絡",
+      description:
+        "有明町2丁目の交差点。夜間に子どもの通学路が暗いと相談あり。\n担当は道路課の佐藤さん（内線241）。前回は現地確認まで2週間かかった。",
+      dueDate: atTime(0, 0),
+      isCompleted: false,
+      priority: "high",
+    },
     { id: "t2", title: "一般質問の原稿作成", dueDate: daysFromNow(5), isCompleted: false, priority: "medium" },
     { id: "t3", title: "住民相談の対応記録をまとめる", dueDate: daysAgo(2), isCompleted: false, priority: "high" },
     { id: "t4", title: "議会だより原稿の確認", isCompleted: false, priority: "low" },
@@ -342,7 +695,26 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const expenses: ExpenseModel[] = [
+  /** メモの日付（YYYY-MM-DD）。d日前を返す。 */
+  const ymdAgo = (d: number) => toYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - d));
+
+  const memos: Seed<MemoModel>[] = [
+    {
+      id: "m1",
+      content:
+        "駅前の駐輪場の件\n朝の通勤時間帯にあふれている。商店街の方からも「歩道が通れない」と何度か言われた。\n次の委員会で状況だけでも共有する。",
+      date: ymdAgo(0),
+      createdAt: daysAgo(0),
+    },
+    {
+      id: "m2",
+      content: "小学校の運動会は10月の第2土曜。来賓案内が届いたら日程を押さえる。",
+      date: ymdAgo(3),
+      createdAt: daysAgo(3),
+    },
+  ];
+
+  const expenses: Seed<ExpenseModel>[] = [
     {
       id: "e1",
       category: "広報費",
@@ -362,7 +734,7 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const postDrafts: PostDraftModel[] = [
+  const postDrafts: Seed<PostDraftModel>[] = [
     {
       id: "d1",
       content:
@@ -378,7 +750,7 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const benchmarkAccounts: BenchmarkAccountModel[] = [
+  const benchmarkAccounts: Seed<BenchmarkAccountModel>[] = [
     {
       id: "b1",
       name: "〇〇市議会議員 山田はなこ",
@@ -388,7 +760,58 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
-  const gikaiTemplates: GikaiTemplateModel[] = [
+  /*
+   * 戸別訪問のサンプル。大牟田市役所の周辺に散らして、地図を開いたときに
+   * 支持見込みの色分けが一目で分かる状態にしておく。
+   */
+  const residents: SeedResident[] = [
+    {
+      id: "res1",
+      name: "山本 三郎",
+      address: "大牟田市本町1-2-3",
+      latitude: 33.0303,
+      longitude: 130.4457,
+      phone: "0944-11-1111",
+      supportLevel: "certain",
+      memo: "町内会でいつも声をかけてくださる。奥様も協力的。",
+      visits: [{ id: "v1", visitedAt: daysAgo(12), met: true, note: "街灯の件でお礼を言われた" }],
+      createdAt: daysAgo(80),
+    },
+    {
+      id: "res2",
+      name: "中村 美和",
+      address: "大牟田市有明町2-5",
+      latitude: 33.0281,
+      longitude: 130.4489,
+      supportLevel: "likely",
+      memo: "子育て支援に関心あり。保育園の待機の件を気にしている。",
+      visits: [{ id: "v2", visitedAt: daysAgo(20), met: true }],
+      createdAt: daysAgo(60),
+    },
+    {
+      id: "res3",
+      name: "小林 健一",
+      address: "大牟田市新町4-1",
+      latitude: 33.0332,
+      longitude: 130.4421,
+      supportLevel: "neutral",
+      visits: [{ id: "v3", visitedAt: daysAgo(5), met: false, note: "不在。夕方に再訪したい" }],
+      createdAt: daysAgo(30),
+    },
+    {
+      id: "res4",
+      name: "渡辺 久子",
+      address: "大牟田市栄町3-8",
+      latitude: 33.0268,
+      longitude: 130.4432,
+      supportLevel: "unlikely",
+      memo: "現職への評価が厳しい。まずは話を聞くところから。",
+      visits: [],
+      createdAt: daysAgo(15),
+    },
+  ];
+
+  const gikaiTemplates: Seed<GikaiTemplateModel>[] = [
     {
       id: "tmpl1",
       templateType: "tsukoku_sho",
@@ -399,34 +822,208 @@ function seedData(profile: UserProfileModel) {
     },
   ];
 
+  // 所有者はここで一度に押す。サンプルも議員が作った行と同じ扱いにしておかないと、
+  // Supabase へ移したときにサンプルだけが RLS で見えなくなる。
+  const own = <T,>(rows: T[]) => rows.map((row) => ({ ...row, userId }));
+
   return {
-    persons,
-    records,
-    schedules,
-    todos,
-    expenses,
-    postDrafts,
-    benchmarkAccounts,
+    persons: own(persons),
+    records: own(records),
+    schedules: own(schedules),
+    todos: own(todos),
+    memos: own(memos),
+    expenses: own(expenses),
+    postDrafts: own(postDrafts),
+    benchmarkAccounts: own(benchmarkAccounts),
     weeklyFacebookCount: 1,
     weeklyLineCount: 0,
     profile,
-    gikaiTemplates,
-    secretaryMessages: [],
+    gikaiTemplates: own(gikaiTemplates),
+    // 訪問履歴も行なので、入れ子の中まで押す
+    residents: own(residents).map((r) => ({ ...r, visits: own(r.visits) })),
+    secretaryMessages: [] as SecretaryMessageModel[],
   };
 }
+
+/**
+ * 保存データの全行に userId を押す（すでに持っている行はそのまま）。
+ *
+ * v1→v2 の移行で使う。ここで取りこぼすと、userId の無い行が localStorage に
+ * 残ったまま Supabase へ移り、RLS の下で「保存はしたのに読めない」行になる。
+ * 移行は一度しか走らないので、後から気づいても直せない。
+ */
+function stampUserIdOnPersisted(persisted: Record<string, unknown>, userId: string) {
+  const own = (row: unknown) => {
+    if (!row || typeof row !== "object") return row;
+    const r = row as Record<string, unknown>;
+    const stamped = r.userId ? r : { ...r, userId };
+    // 町民の訪問履歴だけは入れ子になっている
+    const visits = (stamped as Record<string, unknown>).visits;
+    if (Array.isArray(visits)) {
+      return {
+        ...stamped,
+        visits: visits.map((v) =>
+          v && typeof v === "object" && !(v as Record<string, unknown>).userId ? { ...v, userId } : v
+        ),
+      };
+    }
+    return stamped;
+  };
+
+  const next: Record<string, unknown> = { ...persisted, currentUserId: userId };
+  for (const key of USER_SCOPED_LIST_KEYS) {
+    const list = next[key];
+    if (Array.isArray(list)) next[key] = list.map(own);
+  }
+  return next;
+}
+
+/**
+ * localStorage の保存容量オーバーで落ちないようにしたストレージ。
+ *
+ * 業務データを全部保存するようになったため、写真つきの記録・経費が増えると
+ * 上限（ブラウザ実装で概ね5MB）に届き得る。setItem が投げる例外をそのままに
+ * すると、保存を引き起こした操作ごと画面が落ちる。かといって黙って握りつぶすと
+ * 「入力したのに次に開いたら無い」という一番たちの悪い壊れ方になるので、
+ * 必ずユーザーに伝える。
+ *
+ * 直前まで保存できていた内容は localStorage 側にそのまま残るため、
+ * 既存データが壊れることはない（今回の変更ぶんが保存されないだけ）。
+ */
+/*
+ * 容量超過の通知を出した時刻。
+ *
+ * 保存は操作のたびに走るため、一度あふれた状態では以後ほぼ全ての操作で失敗する。
+ * そのつどトーストを出すと画面が警告で埋まって何もできなくなるので、間隔を空ける。
+ */
+let lastQuotaNoticeAt = 0;
+const QUOTA_NOTICE_INTERVAL_MS = 60_000;
+
+const quotaSafeStorage = createJSONStorage(() => ({
+  getItem: (name: string) => (typeof window === "undefined" ? null : window.localStorage.getItem(name)),
+  setItem: (name: string, value: string) => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(name, value);
+    } catch (e) {
+      console.error("保存容量の上限に達したため、変更を保存できませんでした", e);
+      const now = Date.now();
+      if (now - lastQuotaNoticeAt >= QUOTA_NOTICE_INTERVAL_MS) {
+        lastQuotaNoticeAt = now;
+        showToast(
+          "端末の保存容量が上限に達したため、変更を保存できませんでした。写真つきの記録や経費を減らしてください"
+        );
+      }
+    }
+  },
+  removeItem: (name: string) => {
+    if (typeof window === "undefined") return;
+    window.localStorage.removeItem(name);
+  },
+}));
 
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      ...seedData(defaultProfile),
+      ...emptyData(),
       // 永続化された値でハイドレーション後に上書きされる前提の初期値（nekkoRsvpFor等と同じ扱い）。
       specialSchedules: [],
-      mergeSpecialSchedules: () =>
+      dataSeeded: false,
+      ensureSeedData: () => {
+        // 投入しないときはIDを発行しない（起動のたびに set が走るのを避ける）
+        if (get().dataSeeded) return;
+        const userId = get().ensureUserId();
         set((state) => {
-          const existingIds = new Set(state.schedules.map((s) => s.id));
-          const toAdd = state.specialSchedules.filter((s) => !existingIds.has(s.id));
-          return toAdd.length > 0 ? { schedules: [...state.schedules, ...toAdd] } : {};
+          const seeded = seedData(state.profile, userId);
+          /*
+           * v0（業務データを永続化していなかった頃）の保存データから移行してきた
+           * 場合、議員が実際に登録した投票日・公示日は specialSchedules にだけ
+           * 残っている。サンプル予定と合流させて引き継ぎ、退避先は空にする。
+           * v1以降の起動ではこの一覧は常に空なので、ここは何もしない。
+           */
+          const carriedOver = state.specialSchedules.filter(
+            (s) => !seeded.schedules.some((x) => x.id === s.id)
+          );
+          return {
+            ...seeded,
+            schedules: [...seeded.schedules, ...carriedOver],
+            specialSchedules: [],
+            dataSeeded: true,
+          };
+        });
+      },
+
+      weeklyCountsWeekStart: currentWeekStart(),
+      rollWeeklyCounts: () =>
+        set((state) => {
+          const thisWeek = currentWeekStart();
+          if (state.weeklyCountsWeekStart === thisWeek) return {};
+          return { weeklyFacebookCount: 0, weeklyLineCount: 0, weeklyCountsWeekStart: thisWeek };
         }),
+      /*
+       * 認証はモックだが、状態は本物として持つ。入力内容の検証をしないだけで、
+       * 「ログインしていない間はアプリに入れない」「ログアウトすると戻される」は
+       * 実際に成立させる（Supabase Auth へ差し替えるとき、置き換わるのは
+       * login() の中身と検証の有無だけで済む）。
+       */
+      isAuthenticated: false,
+      authEmail: null,
+      currentUserId: null,
+      ensureUserId: () => {
+        const existing = get().currentUserId;
+        if (existing) return existing;
+        const issued = generateUserId();
+        set({ currentUserId: issued });
+        return issued;
+      },
+      login: ({ email }) => {
+        /*
+         * すでにIDがあれば作り直さない。同じ議員が入り直しただけのときに
+         * 新しいIDを振ると、この端末に残っている行の userId と食い違い、
+         * Supabase へ移した瞬間に自分のデータが他人の行として扱われる。
+         */
+        get().ensureUserId();
+        set({ isAuthenticated: true, authEmail: email || null, sessionStartedAt: new Date().toISOString() });
+      },
+      logout: () => {
+        // Googleカレンダーの認可はメモリ上に持っている。切らずにログアウトすると、
+        // 次にこの端末を使う議員の予定が前の議員のカレンダーへ書き込まれる。
+        googleCalendarService.disconnect();
+        set({ isAuthenticated: false, sessionStartedAt: null });
+      },
+
+      startNewAccount: ({ email, displayName }) => {
+        // 前のアカウントのGoogleカレンダー連携を引き継がない
+        googleCalendarService.disconnect();
+        set(() => ({
+          ...emptyAccountState(),
+          profile: { ...defaultProfile, displayName },
+          isAuthenticated: true,
+          authEmail: email || null,
+          // 別人のアカウントなので、所有者IDもここで新しく発行する
+          currentUserId: generateUserId(),
+          sessionStartedAt: new Date().toISOString(),
+          /*
+           * 新しいアカウントなので、サンプルデータは入れずに空から始める
+           * （前の議員のデータを引き継がないことが先。デモ用のサンプルが
+           * 欲しい場合はログイン側から入る）。
+           */
+          dataSeeded: true,
+        }));
+      },
+
+      sessionStartedAt: null,
+
+      activeInviteCode: null,
+      issueInviteCode: () => {
+        const code = generateInviteCode();
+        set({ activeInviteCode: code });
+        return code;
+      },
+
+      privacyNoticeAcknowledged: false,
+      acknowledgePrivacyNotice: () => set({ privacyNoticeAcknowledged: true }),
+
       onboardingComplete: false,
       hasOpenedHome: false,
       completeOnboarding: () => set({ onboardingComplete: true }),
@@ -454,40 +1051,82 @@ export const useAppStore = create<AppState>()(
         })),
 
       // setはshallowマージなので、ここで返さないミューテーター/派生ゲッター関数群は
-      // そのまま維持される（seedData()はデータフィールドのみを返す設計）。
-      resetAllData: () =>
+      // そのまま維持される（emptyData()はデータフィールドのみを返す設計）。
+      resetAllData: () => {
+        // アカウントごと消すので、Googleカレンダーの認可も切る
+        googleCalendarService.disconnect();
         set(() => ({
-          ...seedData(defaultProfile),
-          presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
-          planTier: "free",
-          defaultMeetingProvider: "google_meet",
-          defaultMeetingDurationMin: 30,
-          onboardingComplete: false,
-          hasOpenedHome: false,
-          nekkoRsvpFor: null,
-          specialSchedules: [],
-        })),
+          ...emptyAccountState(),
+          // アカウントごと消すので、ログイン状態も当然そろって消える
+          isAuthenticated: false,
+          authEmail: null,
+          sessionStartedAt: null,
+          /*
+           * 「サンプル投入済み」の印だけは残す。ここを false に戻したり、
+           * localStorage のキーごと消したりすると、次回起動が初回と判定されて
+           * 消したはずの田中太郎さんが復活する（このバグの再発そのもの）。
+           *
+           * localStorage を明示的にクリアしていないのは、この set が persist
+           * 経由で「空の状態」を同じキーへ上書き保存するため。同一オリジンの
+           * 無関係なキーを巻き添えにしないという意味でもこちらが安全。
+           */
+          dataSeeded: true,
+        }));
+      },
 
       nekkoRsvpFor: null,
       setNekkoRsvp: (dateIso) => set({ nekkoRsvpFor: dateIso }),
+      nekkoScheduleId: null,
+      setNekkoScheduleId: (id) => set({ nekkoScheduleId: id }),
 
       updateProfile: (update) =>
         set((state) => ({ profile: update(state.profile) })),
 
-      setSecretaryMessages: (update) =>
-        set((state) => ({
-          secretaryMessages: typeof update === "function" ? update(state.secretaryMessages) : update,
-        })),
+      /*
+       * 所有者IDは受け取った時点でここで押す。会話は秘書画面の8か所で
+       * 作られるため、画面側に書かせると1か所書き漏らしただけで userId の
+       * 無い行が混ざり、しかも型では気づけない（差分が会話1件ぶんなので
+       * レビューでも見落ちる）。押す場所を1つにしておく。
+       */
+      setSecretaryMessages: (update) => {
+        const userId = get().ensureUserId();
+        set((state) => {
+          const next = typeof update === "function" ? update(state.secretaryMessages) : update;
+          return {
+            secretaryMessages: next.map((m) => (m.userId ? (m as SecretaryMessageModel) : { ...m, userId })),
+          };
+        });
+      },
 
-      addRecord: ({ content, categories, aiConfidence, photoUrl }) => {
+      /*
+       * 会話履歴は永続化されるようになったため、放っておくと使うほど
+       * localStorage を食い潰し、写真つきの記録・経費の保存を先に押し出す。
+       * 起動時にだけ直近ぶんへ切り詰める。
+       *
+       * 追加のたびに切り詰めないのは、秘書画面の確認チップ（期限切れToDo・
+       * そろそろ連絡）が「何番目のメッセージか」でメッセージを特定している
+       * ため。会話中に配列の先頭が落ちると番号がずれ、チップを押したときに
+       * 別のメッセージを書き換えてしまう。
+       */
+      trimSecretaryHistory: () =>
+        set((state) =>
+          state.secretaryMessages.length > MAX_SECRETARY_MESSAGES
+            ? { secretaryMessages: state.secretaryMessages.slice(-MAX_SECRETARY_MESSAGES) }
+            : {}
+        ),
+
+      addRecord: ({ content, categories, aiConfidence, photoUrl, relatedPersonId }) => {
         const now = new Date();
         const id = `r_${now.getTime()}`;
+        const userId = get().ensureUserId();
         const record: RecordModel = {
           id,
+          userId,
           content,
           categories,
           aiConfidence,
           photoUrl,
+          relatedPersonId,
           tags: [],
           consultationStatus: "none",
           createdAt: now.toISOString(),
@@ -501,6 +1140,7 @@ export const useAppStore = create<AppState>()(
               ...schedules,
               {
                 id: `auto_s_${now.getTime()}`,
+                userId,
                 title: shortTitle,
                 startAt: new Date(now.getTime() + 86400000).toISOString(),
               },
@@ -511,6 +1151,7 @@ export const useAppStore = create<AppState>()(
               ...todos,
               {
                 id: `auto_t_${now.getTime()}`,
+                userId,
                 title: shortTitle,
                 dueDate: new Date(now.getTime() + 3 * 86400000).toISOString(),
                 isCompleted: false,
@@ -522,28 +1163,51 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      addSchedule: ({ title, location, startAt, endAt, scheduleType }) =>
-        set((state) => {
-          const schedule = { id: `manual_s_${Date.now()}`, title, location, startAt, endAt, scheduleType };
-          return {
-            schedules: [...state.schedules, schedule],
-            // 投票日・公示日は次回起動後も消えては困るため、schedulesとは別に
-            // 永続化される専用の一覧にも同じエントリを残しておく。
-            specialSchedules: scheduleType
-              ? [...state.specialSchedules, schedule]
-              : state.specialSchedules,
-          };
-        }),
+      // 投票日・公示日をspecialSchedulesへ二重に書く処理は撤去した。
+      // schedules自体が永続化されるようになり、退避先を持つ意味が無くなったため
+      // （specialSchedulesはv0データの引き継ぎ専用フィールドとして残っている）。
+      addSchedule: ({ title, location, startAt, endAt, scheduleType }) => {
+        const schedule: ScheduleModel = {
+          id: `manual_s_${Date.now()}`,
+          userId: get().ensureUserId(),
+          title,
+          location,
+          startAt,
+          endAt,
+          scheduleType,
+        };
+        set((state) => ({ schedules: [...state.schedules, schedule] }));
+        // 呼び出し側が後からこの予定を追える（IDで）ようにして返す。
+        // ねっこの会のように「登録した予定を後で取り消す」用途があり、
+        // タイトルと開始時刻で引き当てる方式だと編集された途端に見失う。
+        return schedule;
+      },
+
+      updateSchedule: (id, params) =>
+        set((state) => ({
+          schedules: state.schedules.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  ...(params.title !== undefined && { title: params.title }),
+                  // 空文字は「消す」の意味。未指定（undefined）と区別する
+                  ...(params.location !== undefined && { location: params.location || undefined }),
+                  ...(params.startAt !== undefined && { startAt: params.startAt }),
+                  ...(params.endAt !== undefined && { endAt: params.endAt ?? undefined }),
+                  // 投票日・公示日から通常の予定へ戻せるよう、null を受け付ける
+                  ...(params.scheduleType !== undefined && { scheduleType: params.scheduleType ?? undefined }),
+                }
+              : s
+          ),
+        })),
 
       removeSchedule: (id) =>
-        set((state) => ({
-          schedules: state.schedules.filter((s) => s.id !== id),
-          specialSchedules: state.specialSchedules.filter((s) => s.id !== id),
-        })),
+        set((state) => ({ schedules: state.schedules.filter((s) => s.id !== id) })),
 
       addMeeting: ({ title, provider, startAt, endAt }) => {
         const meeting: ScheduleModel = {
           id: `meeting_${Date.now()}`,
+          userId: get().ensureUserId(),
           title,
           startAt,
           endAt,
@@ -554,12 +1218,31 @@ export const useAppStore = create<AppState>()(
         return meeting;
       },
 
-      addTodo: ({ title, dueDate, priority }) =>
+      addTodo: ({ title, description, dueDate, priority }) => {
+        const userId = get().ensureUserId();
         set((state) => ({
           todos: [
             ...state.todos,
-            { id: `manual_t_${Date.now()}`, title, dueDate, isCompleted: false, priority: priority ?? "medium" },
+            {
+              id: `manual_t_${Date.now()}`,
+              userId,
+              title,
+              description,
+              dueDate,
+              isCompleted: false,
+              priority: priority ?? "medium",
+            },
           ],
+        }));
+      },
+
+      completeTodo: (id) =>
+        set((state) => ({
+          todos: state.todos.map((t) =>
+            t.id === id && !t.isCompleted
+              ? { ...t, isCompleted: true, completedAt: new Date().toISOString() }
+              : t
+          ),
         })),
 
       toggleTodo: (id) =>
@@ -578,6 +1261,7 @@ export const useAppStore = create<AppState>()(
               ? {
                   ...t,
                   ...(params.title !== undefined && { title: params.title }),
+                  ...(params.description !== undefined && { description: params.description ?? undefined }),
                   ...(params.dueDate !== undefined && { dueDate: params.dueDate ?? undefined }),
                   ...(params.priority !== undefined && { priority: params.priority }),
                 }
@@ -587,25 +1271,59 @@ export const useAppStore = create<AppState>()(
 
       removeTodo: (id) => set((state) => ({ todos: state.todos.filter((t) => t.id !== id) })),
 
-      addBenchmarkAccount: ({ name, platform, handle, note }) =>
+      addMemo: ({ content, date }) => {
+        const now = new Date();
+        const memo: MemoModel = {
+          id: `manual_m_${Date.now()}`,
+          userId: get().ensureUserId(),
+          content,
+          date: date ?? toYmd(now),
+          createdAt: now.toISOString(),
+        };
+        set((state) => ({ memos: [...state.memos, memo] }));
+        // 予定と同じく、書いた直後のメモを呼び出し側が追えるように実体を返す。
+        return memo;
+      },
+
+      updateMemo: (id, params) =>
+        set((state) => ({
+          memos: state.memos.map((m) =>
+            m.id === id
+              ? {
+                  ...m,
+                  ...(params.content !== undefined && { content: params.content }),
+                  ...(params.date !== undefined && { date: params.date }),
+                  updatedAt: new Date().toISOString(),
+                }
+              : m
+          ),
+        })),
+
+      removeMemo: (id) => set((state) => ({ memos: state.memos.filter((m) => m.id !== id) })),
+
+      addBenchmarkAccount: ({ name, platform, handle, note }) => {
+        const userId = get().ensureUserId();
         set((state) => ({
           benchmarkAccounts: [
             ...state.benchmarkAccounts,
-            { id: `bm_${Date.now()}`, name, platform, handle, note },
+            { id: `bm_${Date.now()}`, userId, name, platform, handle, note },
           ],
-        })),
+        }));
+      },
 
       removeBenchmarkAccount: (id) =>
         set((state) => ({
           benchmarkAccounts: state.benchmarkAccounts.filter((b) => b.id !== id),
         })),
 
-      addGikaiTemplate: ({ templateType, templateName, councilName, body }) =>
+      addGikaiTemplate: ({ templateType, templateName, councilName, body }) => {
+        const userId = get().ensureUserId();
         set((state) => ({
           gikaiTemplates: [
             ...state.gikaiTemplates,
             {
               id: `gt_${Date.now()}`,
+              userId,
               templateType,
               templateName,
               councilName,
@@ -613,11 +1331,19 @@ export const useAppStore = create<AppState>()(
               createdAt: new Date().toISOString(),
             },
           ],
-        })),
+        }));
+      },
 
       removeGikaiTemplate: (id) =>
         set((state) => ({
           gikaiTemplates: state.gikaiTemplates.filter((t) => t.id !== id),
+        })),
+
+      setRecordRelatedPerson: (recordId, personId) =>
+        set((state) => ({
+          records: state.records.map((r) =>
+            r.id === recordId ? { ...r, relatedPersonId: personId ?? undefined } : r
+          ),
         })),
 
       updateConsultationStatus: (recordId, status) =>
@@ -651,6 +1377,75 @@ export const useAppStore = create<AppState>()(
 
       removePerson: (id) => set((state) => ({ persons: state.persons.filter((p) => p.id !== id) })),
 
+      addResident: ({ name, address, latitude, longitude, phone, memo, supportLevel }) => {
+        const resident: ResidentModel = {
+          id: `res_${Date.now()}`,
+          userId: get().ensureUserId(),
+          name,
+          address,
+          latitude,
+          longitude,
+          phone,
+          memo,
+          supportLevel: supportLevel ?? "neutral",
+          visits: [],
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ residents: [resident, ...state.residents] }));
+        return resident;
+      },
+
+      updateResident: (id, params) =>
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === id
+              ? {
+                  ...r,
+                  ...(params.name !== undefined && { name: params.name }),
+                  /*
+                   * 空文字は「消す」の意味なので undefined に落とす。そのまま
+                   * 空文字を入れると、住所を消したのに一覧へ空行が出たり、
+                   * 「住所あり」として扱われたりする。
+                   */
+                  ...(params.address !== undefined && { address: params.address || undefined }),
+                  // null は「座標を消す」の意味。undefined（未指定）と区別する
+                  ...(params.latitude !== undefined && { latitude: params.latitude ?? undefined }),
+                  ...(params.longitude !== undefined && { longitude: params.longitude ?? undefined }),
+                  ...(params.phone !== undefined && { phone: params.phone || undefined }),
+                  ...(params.memo !== undefined && { memo: params.memo || undefined }),
+                  ...(params.supportLevel !== undefined && { supportLevel: params.supportLevel }),
+                }
+              : r
+          ),
+        })),
+
+      removeResident: (id) => set((state) => ({ residents: state.residents.filter((r) => r.id !== id) })),
+
+      addResidentVisit: (residentId, { met, note }) => {
+        const userId = get().ensureUserId();
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === residentId
+              ? {
+                  ...r,
+                  // 新しい訪問を先頭に積む（一覧は新しい順に読みたい）
+                  visits: [
+                    { id: `visit_${Date.now()}`, userId, visitedAt: new Date().toISOString(), met, note },
+                    ...r.visits,
+                  ],
+                }
+              : r
+          ),
+        }));
+      },
+
+      removeResidentVisit: (residentId, visitId) =>
+        set((state) => ({
+          residents: state.residents.map((r) =>
+            r.id === residentId ? { ...r, visits: r.visits.filter((v) => v.id !== visitId) } : r
+          ),
+        })),
+
       logContact: (id) =>
         set((state) => ({
           persons: state.persons.map((p) => (p.id === id ? { ...p, lastContactAt: new Date().toISOString() } : p)),
@@ -659,6 +1454,7 @@ export const useAppStore = create<AppState>()(
       addPerson: ({ name, organization, title, phone, email, memo }) => {
         const person: PersonModel = {
           id: `p_${Date.now()}`,
+          userId: get().ensureUserId(),
           name,
           organization,
           title,
@@ -672,11 +1468,13 @@ export const useAppStore = create<AppState>()(
         return person;
       },
 
-      addExpense: ({ category, amount, store, note, date, photoUrl }) =>
+      addExpense: ({ category, amount, store, note, date, photoUrl }) => {
+        const userId = get().ensureUserId();
         set((state) => ({
           expenses: [
             {
               id: `e_${Date.now()}`,
+              userId,
               category,
               amount,
               store,
@@ -686,7 +1484,8 @@ export const useAppStore = create<AppState>()(
             },
             ...state.expenses,
           ],
-        })),
+        }));
+      },
 
       updateExpense: (id, params) =>
         set((state) => ({
@@ -710,6 +1509,7 @@ export const useAppStore = create<AppState>()(
       addPostDraft: ({ content, lineContent, sourceSummary }) => {
         const draft: PostDraftModel = {
           id: `pd_${Date.now()}`,
+          userId: get().ensureUserId(),
           content,
           lineContent,
           sourceSummary,
@@ -722,13 +1522,23 @@ export const useAppStore = create<AppState>()(
       removePostDraft: (id) => set((state) => ({ postDrafts: state.postDrafts.filter((d) => d.id !== id) })),
 
       publishPost: ({ toFacebook, toLine, draftId }) =>
-        set((state) => ({
-          postDrafts: draftId
-            ? state.postDrafts.filter((d) => d.id !== draftId)
-            : state.postDrafts,
-          weeklyFacebookCount: state.weeklyFacebookCount + (toFacebook ? 1 : 0),
-          weeklyLineCount: state.weeklyLineCount + (toLine ? 1 : 0),
-        })),
+        set((state) => {
+          /*
+           * 数える前に週をまたいでいないか見る。起動時（onFinishHydration）にも
+           * 同じ判定をしているが、PWAとしてホーム画面から開きっぱなしのまま
+           * 週が変わる使い方だと起動が挟まらず、先週ぶんに足し続けてしまう。
+           */
+          const thisWeek = currentWeekStart();
+          const rolled = state.weeklyCountsWeekStart !== thisWeek;
+          const facebookBase = rolled ? 0 : state.weeklyFacebookCount;
+          const lineBase = rolled ? 0 : state.weeklyLineCount;
+          return {
+            postDrafts: draftId ? state.postDrafts.filter((d) => d.id !== draftId) : state.postDrafts,
+            weeklyFacebookCount: facebookBase + (toFacebook ? 1 : 0),
+            weeklyLineCount: lineBase + (toLine ? 1 : 0),
+            weeklyCountsWeekStart: thisWeek,
+          };
+        }),
 
       meetings: () => {
         const state = get();
@@ -807,10 +1617,16 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "enroot-app-storage",
-      // profile / onboardingComplete / hasOpenedHome / presetPersonTags のみ永続化。
-      // それ以外は毎回seedDataで再生成される（Flutter版がSharedPreferencesに
-      // profile等しか保存しないのと同じ仕様。presetPersonTagsはNext.js版で
-      // 新たに設定可能にした項目なのでこちらも永続化対象に加える）。
+      storage: quotaSafeStorage,
+      /*
+       * 業務データを含めてすべて永続化する。
+       *
+       * 以前は profile 等の設定類しか保存せず、名刺・相談メモ・経費・ToDo・
+       * 投稿下書きは起動のたびに seedData で作り直していた（Flutter版が
+       * SharedPreferences に profile しか置いていなかった名残）。議員が入力した
+       * ものがリロードで丸ごと消えるため、実データを持つフィールドをすべて
+       * 対象に加えている。
+       */
       partialize: (state) => ({
         profile: state.profile,
         onboardingComplete: state.onboardingComplete,
@@ -820,8 +1636,71 @@ export const useAppStore = create<AppState>()(
         defaultMeetingProvider: state.defaultMeetingProvider,
         defaultMeetingDurationMin: state.defaultMeetingDurationMin,
         nekkoRsvpFor: state.nekkoRsvpFor,
+        nekkoScheduleId: state.nekkoScheduleId,
         specialSchedules: state.specialSchedules,
+        dataSeeded: state.dataSeeded,
+        isAuthenticated: state.isAuthenticated,
+        authEmail: state.authEmail,
+        currentUserId: state.currentUserId,
+        sessionStartedAt: state.sessionStartedAt,
+        activeInviteCode: state.activeInviteCode,
+        privacyNoticeAcknowledged: state.privacyNoticeAcknowledged,
+        // ここから下が今回追加した業務データ本体
+        persons: state.persons,
+        records: state.records,
+        schedules: state.schedules,
+        todos: state.todos,
+        memos: state.memos,
+        expenses: state.expenses,
+        postDrafts: state.postDrafts,
+        benchmarkAccounts: state.benchmarkAccounts,
+        gikaiTemplates: state.gikaiTemplates,
+        residents: state.residents,
+        secretaryMessages: state.secretaryMessages,
+        weeklyFacebookCount: state.weeklyFacebookCount,
+        weeklyLineCount: state.weeklyLineCount,
+        weeklyCountsWeekStart: state.weeklyCountsWeekStart,
       }),
+      version: 3,
+      migrate: (persisted, version) => {
+        let state = (persisted ?? {}) as Record<string, unknown>;
+        if (version < 1) {
+          /*
+           * v0は業務データを永続化しておらず、起動のたびにサンプルが再生成
+           * されていた。移行直後も見え方が変わらないよう「初回」として扱い、
+           * ハイドレーション後に ensureSeedData() でサンプルを投入させる。
+           * 議員が登録した投票日・公示日は specialSchedules に残っているので、
+           * ensureSeedData() 側で schedules へ合流させて引き継ぐ。
+           */
+          state = { ...state, dataSeeded: false };
+        }
+        if (version < 2) {
+          /*
+           * v1までは行に所有者（userId）が無かった。Supabase の RLS が
+           * user_id で判定するため、保存済みの全行にここで付ける。
+           *
+           * 既存のIDがあればそれを使い、無ければ発行する。ログイン前でも
+           * 移行は走る（ハイドレーションの一部なので）ため、ここで値を
+           * 決めきってしまう必要がある。
+           */
+          const existing = state.currentUserId;
+          const userId = typeof existing === "string" && existing.length > 0 ? existing : generateUserId();
+          state = stampUserIdOnPersisted(state, userId);
+        }
+        if (version < 3) {
+          /*
+           * v2までは「無操作○分でログアウト」だった。ログイン時刻起点の固定
+           * 8時間へ変えたので、設定値と最終操作時刻は不要になる。
+           *
+           * sessionStartedAt は補わない。いつログインしたか分からないセッション
+           * なので、切れている扱いにして一度だけ入り直してもらう（ここで今の
+           * 時刻を入れると、何日も放置された画面にさらに8時間与えてしまう）。
+           */
+          const { autoLogoutMinutes: _minutes, lastActiveAt: _activeAt, ...rest } = state;
+          state = rest;
+        }
+        return state;
+      },
       // output:'export'でもnext buildはクライアントコンポーネントを一度サーバー側で
       // プリレンダーする。その際windowもlocalStorageも存在しないため、自動リハイドレーションを
       // 無効化し、useStoreHydrated()内でマウント後にのみ明示的にrehydrate()する。
@@ -862,8 +1741,23 @@ export function useStoreHydrated(): boolean {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     const unsub = useAppStore.persist.onFinishHydration(() => {
-      // 永続化されていた投票日・公示日を、再生成されたschedulesへ合流させる。
-      useAppStore.getState().mergeSpecialSchedules();
+      /*
+       * ログインから8時間を過ぎていたら、画面を描く前にログアウトさせる。
+       * SessionExpiry（コンポーネント）の判定はマウント後のeffectで走るため、
+       * それを待つと相談記録や名刺が1フレーム見えてしまう。
+       */
+      const { sessionStartedAt, isAuthenticated } = useAppStore.getState();
+      if (isAuthenticated && isSessionExpired(sessionStartedAt)) {
+        useAppStore.getState().logout();
+      }
+
+      // 初回起動（＝保存データが無い、またはv0からの移行）のときだけ
+      // サンプルデータを投入する。2回目以降は保存された内容がそのまま残る。
+      useAppStore.getState().ensureSeedData();
+      // 週をまたいでいれば「今週のSNS発信」を0に戻す。
+      useAppStore.getState().rollWeeklyCounts();
+      // 永続化された会話履歴を直近ぶんへ切り詰める。
+      useAppStore.getState().trimSecretaryHistory();
       setHydrated(true);
     });
     useAppStore.persist.rehydrate();

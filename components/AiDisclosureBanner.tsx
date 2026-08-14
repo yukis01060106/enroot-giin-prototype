@@ -8,7 +8,7 @@ import { Bot } from "lucide-react";
 export function AiDisclosureBanner({ context, className = "" }: { context?: string; className?: string }) {
   return (
     <div
-      className={`flex items-start gap-1.5 rounded-input bg-neutral-gray px-3 py-2 text-xs leading-relaxed text-text-secondary ${className}`}
+      className={`flex items-start gap-1.5 rounded-input border border-line-strong bg-white px-3 py-2 text-xs leading-relaxed text-text-secondary ${className}`}
     >
       <Bot size={13} className="mt-0.5 shrink-0" />
       <span>

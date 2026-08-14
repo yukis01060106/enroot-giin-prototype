@@ -12,6 +12,7 @@ import {
   overdueTodoCheckinMessage,
   reminderContactCheckinMessage,
 } from "@/lib/secretaryService";
+import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { withBasePath } from "@/lib/basePath";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -33,10 +34,14 @@ function formatTime(iso: string) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function isSameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
 export default function SecretaryPage() {
   // タブを切り替えて秘書画面に戻るたびに会話が消え、挨拶と期限切れToDoの
   // 確認が毎回やり直しになっていたため、会話はページのローカルstateではなく
-  // ストア（アプリのセッション中は保持される）に置く。
+  // ストアに置く（ストアは業務データと一緒に永続化される）。
   const messages = useAppStore((s) => s.secretaryMessages);
   const setMessages = useAppStore((s) => s.setSecretaryMessages);
   const [input, setInput] = useState("");
@@ -48,15 +53,37 @@ export default function SecretaryPage() {
   const [voiceTranscribing, setVoiceTranscribing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { isSpeaking, viseme, speak } = useSpeakingCharacter();
-  const toggleTodo = useAppStore((s) => s.toggleTodo);
+  const completeTodo = useAppStore((s) => s.completeTodo);
   const logContact = useAppStore((s) => s.logContact);
+  /*
+   * 確認チップは会話に紐付いて永続化されるので、あとから別画面でToDoを完了に
+   * したり名刺を消したりしても残り続ける。実体が無くなったチップは押しても
+   * 意味が無い（美咲だけが「完了にしておきますね」と答える）ので、描画時に
+   * 現在のデータと突き合わせて隠す。
+   */
+  const todos = useAppStore((s) => s.todos);
+  const persons = useAppStore((s) => s.persons);
+  const isCheckinLive = (id: string) => todos.some((t) => t.id === id && !t.isCompleted);
+  const isReminderLive = (id: string) => persons.some((p) => p.id === id);
 
   useEffect(() => {
-    // 会話が既にある（前回訪問時の続き、またはこのeffectの二重発火）なら
-    // 挨拶をやり直さない。
-    if (useAppStore.getState().secretaryMessages.length > 0) return;
+    /*
+     * 会話が既にある（同じ日のうちの再訪、またはこのeffectの二重発火）なら
+     * 挨拶をやり直さない。
+     *
+     * ただし「その日のうち」に限る。会話履歴は永続化されるようになったため、
+     * 単純に「1件でもあれば何もしない」にすると、朝の挨拶も期限切れToDoの
+     * 確認も初回起動の一度きりになり、翌日以降は前日の会話が残ったまま
+     * 美咲が何も言わなくなる。日付が変わっていたらその日の分としてやり直す。
+     */
+    const previous = useAppStore.getState().secretaryMessages;
+    const last = previous[previous.length - 1];
+    if (last && isSameDay(new Date(last.createdAt), new Date())) return;
+
     const text = greeting();
-    setMessages([{ role: "assistant", content: text, createdAt: new Date().toISOString() }]);
+    // 前日までの会話は消さずに、その日の挨拶を継ぎ足す（履歴が残るように
+    // なったので、置き換えると過去のやりとりが丸ごと失われてしまう）。
+    setMessages((prev) => [...prev, { role: "assistant", content: text, createdAt: new Date().toISOString() }]);
     if (voiceEnabled) speak(text);
 
     // 期限切れのToDo・そろそろ連絡の人物があれば、こちらから聞かれる前に
@@ -140,7 +167,9 @@ export default function SecretaryPage() {
       )
     );
     if (done) {
-      toggleTodo(todo.id);
+      // toggleTodo ではなく completeTodo。別画面で先に完了にしていた場合に
+      // 未完了へ戻してしまうのを防ぐ（会話履歴が残るので古いチップを押せる）
+      completeTodo(todo.id);
       setMessages((prev) => [
         ...prev,
         { role: "user", content: `「${todo.title}」は完了しました`, createdAt: new Date().toISOString() },
@@ -209,24 +238,33 @@ export default function SecretaryPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="relative h-[30vh] shrink-0">
+      {/*
+        キャラクター表示の幅は480pxで頭打ちにし、中央に置く。シェルが広がっても
+        この箱の縦横比を変えないための制約で、見た目の好みではない。
+        SpeakingCharacterは正方形の元画像をobject-coverで敷き、口の位置を
+        「箱に対する%」で指定している。箱が横に広がると画像は幅に合わせて拡大され、
+        縦方向に見えている範囲だけが狭まるため、下で渡している校正済みのmouth座標が
+        実際の口からずれてしまう（横に広がるほど顔も過剰に拡大されて構図も崩れる）。
+        箱の外側はブランドグラデーションで埋めて、切り出しではなく意図した額装に見せる。
+      */}
+      <div className="relative h-[30vh] shrink-0 overflow-hidden border-b-[3px] border-blue-dark bg-primary-blue">
         <SpeakingCharacter
           imageSrc={withBasePath("/images/secretary_misaki.png")}
           isSpeaking={isSpeaking}
           viseme={viseme}
-          className="h-full w-full rounded-b-[28px]"
+          className="mx-auto h-full w-full max-w-[480px]"
           // このページのコンテナは横長（30vh高×フル幅）で元画像（正方形）を縦方向に
           // クロップして表示するため、SpeakingCharacterのデフォルト口位置
           // （クロップなしの正方形表示・/dev-character用に校正した値）とはズレる。
           // クロップ後の見え方に合わせて再校正した値をここで渡す。
           mouth={{ top: "54%", left: "49%", width: "11%", height: "5%" }}
         />
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-[28px] bg-gradient-to-t from-black/55 to-transparent px-4 pb-3 pt-6">
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/55 to-transparent px-4 pb-3 pt-6">
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold text-white">{secretaryName}</span>
             {isSupabaseConfigured ? (
               <span className="flex items-center gap-1 rounded-chip bg-white/25 px-2 py-0.5 text-xs font-semibold text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-green" />
+                <span className="h-1.5 w-1.5 rounded-full bg-primary-blue" />
                 AI秘書
               </span>
             ) : (
@@ -265,8 +303,8 @@ export default function SecretaryPage() {
                 <div
                   className={`max-w-[85%] whitespace-pre-wrap px-3 py-2 text-sm ${
                     m.role === "user"
-                      ? "rounded-2xl rounded-br-md bg-brand-green text-white"
-                      : "rounded-2xl rounded-bl-md bg-white text-text-primary shadow-card"
+                      ? "rounded-card rounded-br-[2px] bg-primary-blue text-white"
+                      : "rounded-card rounded-bl-[2px] bg-white text-text-primary shadow-card"
                   }`}
                 >
                   {m.content}
@@ -275,9 +313,9 @@ export default function SecretaryPage() {
                   <span className="mb-1 mt-0.5 text-[11px] text-text-secondary">{formatTime(m.createdAt)}</span>
                 )}
 
-                {m.pendingCheckins && m.pendingCheckins.length > 0 && (
+                {m.pendingCheckins && m.pendingCheckins.some((t) => isCheckinLive(t.id)) && (
                   <div className="mt-1 flex w-full max-w-[85%] flex-col gap-2">
-                    {m.pendingCheckins.map((t) => (
+                    {m.pendingCheckins.filter((t) => isCheckinLive(t.id)).map((t) => (
                       <div
                         key={t.id}
                         className="flex items-center justify-between gap-2 rounded-card border border-warning/40 bg-white p-3 text-sm shadow-card"
@@ -287,7 +325,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToCheckin(i, t, true)}
                             aria-label="完了しました"
-                            className="flex items-center gap-1 rounded-chip bg-brand-green px-3 py-1.5 font-semibold text-white"
+                            className="flex items-center gap-1 rounded-chip bg-primary-blue px-3 py-1.5 font-semibold text-white"
                           >
                             <Check size={16} />
                             完了
@@ -295,7 +333,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToCheckin(i, t, false)}
                             aria-label="まだです"
-                            className="flex items-center gap-1 rounded-chip border border-neutral-gray px-3 py-1.5 font-semibold text-text-secondary"
+                            className="flex items-center gap-1 rounded-chip border border-line-strong px-3 py-1.5 font-semibold text-text-secondary"
                           >
                             <X size={16} />
                             まだ
@@ -306,9 +344,9 @@ export default function SecretaryPage() {
                   </div>
                 )}
 
-                {m.pendingContactReminders && m.pendingContactReminders.length > 0 && (
+                {m.pendingContactReminders && m.pendingContactReminders.some((p) => isReminderLive(p.id)) && (
                   <div className="mt-1 flex w-full max-w-[85%] flex-col gap-2">
-                    {m.pendingContactReminders.map((p) => (
+                    {m.pendingContactReminders.filter((p) => isReminderLive(p.id)).map((p) => (
                       <div
                         key={p.id}
                         className="flex items-center justify-between gap-2 rounded-card border border-primary-blue/40 bg-white p-3 text-sm shadow-card"
@@ -326,7 +364,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToContactReminder(i, p, false)}
                             aria-label="あとで連絡します"
-                            className="flex items-center gap-1 rounded-chip border border-neutral-gray px-3 py-1.5 font-semibold text-text-secondary"
+                            className="flex items-center gap-1 rounded-chip border border-line-strong px-3 py-1.5 font-semibold text-text-secondary"
                           >
                             <X size={16} />
                             あとで
@@ -341,7 +379,7 @@ export default function SecretaryPage() {
           })}
           {isTyping && (
             <div className="flex animate-message-in items-start">
-              <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-white px-4 py-3.5 shadow-card">
+              <div className="flex items-center gap-1 rounded-card rounded-bl-[2px] bg-white px-4 py-3.5 shadow-card">
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary [animation-delay:-0.3s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary [animation-delay:-0.15s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary" />
@@ -351,13 +389,13 @@ export default function SecretaryPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto border-t border-neutral-gray px-4 py-2">
+      <div className="flex gap-2 overflow-x-auto border-t border-line-strong px-4 py-2">
         {quickMenuItems.map(({ label, icon: Icon }) => (
           <button
             key={label}
             onClick={() => sendQuickMenu(label)}
             disabled={isTyping}
-            className="flex shrink-0 items-center gap-1.5 rounded-chip border border-brand-green px-3 py-1.5 text-sm font-semibold text-brand-green disabled:opacity-40"
+            className="flex shrink-0 items-center gap-1.5 rounded-chip border border-primary-blue px-3 py-1.5 text-sm font-semibold text-primary-blue disabled:opacity-40"
           >
             <Icon size={15} />
             {label}
@@ -365,8 +403,21 @@ export default function SecretaryPage() {
         ))}
       </div>
 
+      {/*
+        音声入力は録音UIだけが本物で、返る文字列は固定文からの乱択。話した内容と
+        無関係な文が入るため、マイクを押している間だけ注記を出す（チャットの
+        邪魔にならないよう常設はしない）。
+      */}
+      {(voiceRecording || voiceTranscribing) && (
+        <div className="px-4 pb-1">
+          <MockDataNotice>
+            音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの文章が入ります。
+          </MockDataNotice>
+        </div>
+      )}
+
       <form
-        className="flex items-center gap-2 border-t border-neutral-gray px-4 py-3"
+        className="flex items-center gap-2 border-t border-line-strong px-4 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           sendUser(input);
@@ -378,7 +429,7 @@ export default function SecretaryPage() {
           onClick={toggleVoiceInput}
           disabled={voiceTranscribing}
           className={`relative flex h-tap-target w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-            voiceRecording ? "bg-error text-white" : "text-brand-green"
+            voiceRecording ? "bg-error text-white" : "text-primary-blue"
           }`}
         >
           {voiceRecording && <span className="absolute inset-0 animate-ping rounded-full bg-error/60" />}
@@ -395,12 +446,12 @@ export default function SecretaryPage() {
           placeholder={
             voiceRecording ? "話してください…（もう一度マイクをタップで終了）" : voiceTranscribing ? "文字に変換しています…" : "メッセージを入力"
           }
-          className="h-tap-target flex-1 rounded-input bg-neutral-gray px-4 text-base outline-none focus:ring-2 focus:ring-brand-green disabled:opacity-60"
+          className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-4 text-base outline-none focus:ring-2 focus:ring-primary-blue disabled:opacity-60"
         />
         <button
           type="submit"
           aria-label="送信"
-          className="flex h-tap-target w-10 shrink-0 items-center justify-center text-brand-green"
+          className="flex h-tap-target w-10 shrink-0 items-center justify-center text-primary-blue"
         >
           <Send size={22} />
         </button>

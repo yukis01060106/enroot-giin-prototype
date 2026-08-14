@@ -5,8 +5,10 @@ import { useState } from "react";
 import { WizardShell } from "@/components/gikai/WizardShell";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
+import { copyToClipboard } from "@/lib/clipboard";
 import * as gikai from "@/lib/gikaiDraftMockService";
 import type { GikaiAnswerSimulation } from "@/lib/gikaiDraftMockService";
+import { PrintAllowed } from "@/components/PrintAllowed";
 
 const stepTitles = ["テーマ・ゴール設定", "情報収集", "構成提案", "草案生成", "想定答弁・再質問", "通告書出力"];
 const secretaryTips = [
@@ -87,6 +89,8 @@ export default function GeneralQuestionPage() {
       onNext={goNext}
       showAiDisclosureOnLastStep
     >
+      {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
+      <PrintAllowed />
       {step === 0 && (
         <div className="flex flex-col gap-4">
           <div>
@@ -98,7 +102,7 @@ export default function GeneralQuestionPage() {
                   onClick={() => setTheme(c)}
                   title={c}
                   className={`max-w-full truncate rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                    theme === c ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                    theme === c ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                   }`}
                 >
                   {c}
@@ -112,7 +116,7 @@ export default function GeneralQuestionPage() {
               value={theme}
               onChange={(e) => setTheme(e.target.value)}
               placeholder="例：子育て支援の拡充"
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
           <div>
@@ -122,7 +126,7 @@ export default function GeneralQuestionPage() {
               onChange={(e) => setGoal(e.target.value)}
               placeholder="例：待機児童の解消に向けた具体策の提示"
               rows={2}
-              className="w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
         </div>
@@ -145,13 +149,13 @@ export default function GeneralQuestionPage() {
           <div className="flex gap-2">
             <button
               onClick={() => setDraft(gikai.generateDraft({ theme, goal, refinement: "concrete" }))}
-              className="rounded-input border border-neutral-gray px-3 py-2 text-sm font-semibold"
+              className="rounded-input border border-line-strong px-3 py-2 text-sm font-semibold"
             >
               もっと具体的に
             </button>
             <button
               onClick={() => setDraft(gikai.generateDraft({ theme, goal, refinement: "short" }))}
-              className="rounded-input border border-neutral-gray px-3 py-2 text-sm font-semibold"
+              className="rounded-input border border-line-strong px-3 py-2 text-sm font-semibold"
             >
               短くする
             </button>
@@ -179,7 +183,7 @@ export default function GeneralQuestionPage() {
         <div className="flex flex-col gap-3">
           <div className="rounded-card bg-white p-4 shadow-card">
             <p className="font-bold">質問通告書（プレビュー）</p>
-            <hr className="my-3 border-neutral-gray" />
+            <hr className="my-3 border-line-strong" />
             <p className="font-bold">件名：{theme}について</p>
             <p className="mb-1 mt-2 font-bold">質問要旨</p>
             <p className="whitespace-pre-wrap leading-relaxed">{draft}</p>
@@ -187,16 +191,18 @@ export default function GeneralQuestionPage() {
           <div className="no-print flex gap-2">
             <button
               onClick={() => window.print()}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               PDF出力
             </button>
             <button
               onClick={async () => {
-                await navigator.clipboard.writeText(`${theme}について\n\n${draft}`);
-                showToast("テキストをコピーしました");
+                // 失敗しても黙って終わらせない。クリップボードAPIが使えない環境では
+                // copyToClipboard 側が非表示のtextarea経由で写す
+                if (await copyToClipboard(`${theme}について\n\n${draft}`)) showToast("テキストをコピーしました");
+                else showToast("コピーできませんでした。お手数ですが印刷をご利用ください");
               }}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               テキストをコピー
             </button>

@@ -5,10 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mic, Camera, Loader2 } from "lucide-react";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { AiDisclosureBanner } from "@/components/AiDisclosureBanner";
+import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { classify } from "@/lib/aiClassificationService";
 import { recordCategoryLabels, type RecordCategory } from "@/types/models";
 import { showToast } from "@/lib/notReady";
+import { fileToDownscaledDataUrl, DOCUMENT_PHOTO_OPTIONS } from "@/lib/imageDataUrl";
+import { PersonPicker } from "@/components/contacts/PersonPicker";
 
 const mockTranscripts = [
   "本町一丁目の道路に陥没があるとの相談を受けた。道路課に連絡が必要。",
@@ -39,6 +42,8 @@ function RecordFlowInner() {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<RecordCategory>>(new Set());
   const [confidence, setConfidence] = useState<number | undefined>(undefined);
+  // 「誰の相談か」。人物詳細の「関連する相談」に出るようにするため、記録するその場で選ぶ
+  const [relatedPersonId, setRelatedPersonId] = useState<string | null>(null);
 
   function proceedToClassification(text: string) {
     const trimmed = text.trim();
@@ -52,7 +57,13 @@ function RecordFlowInner() {
 
   function save() {
     if (selected.size === 0) return;
-    addRecord({ content, categories: [...selected], aiConfidence: confidence, photoUrl: photoUrl ?? undefined });
+    addRecord({
+      content,
+      categories: [...selected],
+      aiConfidence: confidence,
+      photoUrl: photoUrl ?? undefined,
+      relatedPersonId: relatedPersonId ?? undefined,
+    });
     router.push("/");
     showToast("できました！記録を保存しました。");
   }
@@ -62,7 +73,7 @@ function RecordFlowInner() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -94,6 +105,8 @@ function RecordFlowInner() {
             })
           }
           onSave={save}
+          relatedPersonId={relatedPersonId}
+          onSelectPerson={setRelatedPersonId}
         />
       )}
     </div>
@@ -135,9 +148,17 @@ function VoiceStep({ onTranscribed }: { onTranscribed: (text: string) => void })
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 p-6">
+      {/*
+        録音UIは作り込まれている一方、文字起こしは固定文からの乱択で、話した
+        内容とは無関係。注記が無いと本当に認識されたように見えるため、
+        名刺スキャンと同じ形式で先に断っておく。
+      */}
+      <MockDataNotice>
+        音声認識は未接続です。録音を終えると、話した内容とは関係のないサンプルの文章が入ります。
+      </MockDataNotice>
       {transcribing ? (
         <>
-          <Loader2 size={32} className="animate-spin text-brand-green" />
+          <Loader2 size={32} className="animate-spin text-primary-blue" />
           <p className="text-lg font-bold">文字に変換しています…</p>
         </>
       ) : (
@@ -148,7 +169,7 @@ function VoiceStep({ onTranscribed }: { onTranscribed: (text: string) => void })
           <button
             onClick={toggle}
             className={`flex h-32 w-32 items-center justify-center rounded-full transition-transform ${
-              recording ? "scale-110 bg-error" : "bg-brand-green"
+              recording ? "scale-110 bg-error" : "bg-primary-blue"
             }`}
           >
             <Mic size={56} className="text-white" />
@@ -167,11 +188,22 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
   async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.readAsDataURL(file);
-    });
+    /*
+     * 記録は localStorage に永続化されるようになったため、撮った写真をそのまま
+     * data URL 化すると1〜2枚で容量上限に達し、保存が丸ごと失敗する。
+     * 後から金額や状況を目視で読み返せる程度（長辺1024px）まで縮めて持つ。
+     */
+    let dataUrl: string;
+    try {
+      dataUrl = await fileToDownscaledDataUrl(file, DOCUMENT_PHOTO_OPTIONS);
+    } catch {
+      showToast("この画像は読み込めませんでした。別の写真をお試しください");
+      return;
+    } finally {
+      // 同じファイルをもう一度選んでもchangeが発火するようにクリアする
+      // （失敗した写真を撮り直さずに選び直したい場面で効く）。
+      e.target.value = "";
+    }
     setProcessing(true);
     // 写真そのものは実際に撮影/選択したものを使う。内容の説明文（キャプション）だけモック。
     await new Promise((r) => setTimeout(r, 1200));
@@ -192,7 +224,7 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
       />
       {processing ? (
         <>
-          <Loader2 size={32} className="animate-spin text-brand-green" />
+          <Loader2 size={32} className="animate-spin text-primary-blue" />
           <p className="text-lg font-bold">内容を読み取っています…</p>
         </>
       ) : (
@@ -202,7 +234,7 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
           </div>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+            className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
           >
             <Camera size={20} />
             撮影する
@@ -227,7 +259,7 @@ function TextStep({ initial, onNext }: { initial: string; onNext: (text: string)
         onChange={(e) => setText(e.target.value)}
         rows={6}
         placeholder="今日あったことを書いてください"
-        className="w-full flex-1 rounded-input border border-neutral-gray bg-white p-3 text-base outline-none focus:ring-2 focus:ring-brand-green"
+        className="w-full flex-1 rounded-input border border-line-strong bg-white p-3 text-base outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <label className="mt-3 flex items-start gap-2 text-sm leading-relaxed">
         <input
@@ -241,7 +273,7 @@ function TextStep({ initial, onNext }: { initial: string; onNext: (text: string)
       <button
         onClick={() => onNext(text)}
         disabled={!text.trim() || !consentGiven}
-        className="mt-3 h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+        className="mt-3 h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
       >
         次へ
       </button>
@@ -255,12 +287,16 @@ function ClassificationStep({
   selected,
   onToggle,
   onSave,
+  relatedPersonId,
+  onSelectPerson,
 }: {
   content: string;
   photoUrl: string | null;
   selected: Set<RecordCategory>;
   onToggle: (cat: RecordCategory) => void;
   onSave: () => void;
+  relatedPersonId: string | null;
+  onSelectPerson: (personId: string | null) => void;
 }) {
   return (
     <div className="flex flex-1 flex-col p-4">
@@ -273,7 +309,8 @@ function ClassificationStep({
         <AiDisclosureBanner />
       </div>
       <p className="mb-3 mt-4 font-bold">AIが提案するカテゴリ（タップで変更できます）</p>
-      <div className="grid grid-cols-2 gap-3">
+      {/* カテゴリは6種。広い画面では3列にして、1ボタンが間延びしないようにする */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {allCategories.map((cat) => {
           const isSelected = selected.has(cat);
           return (
@@ -281,7 +318,7 @@ function ClassificationStep({
               key={cat}
               onClick={() => onToggle(cat)}
               className={`rounded-input border-2 py-4 text-center font-bold ${
-                isSelected ? "border-brand-green bg-brand-green text-white" : "border-text-secondary bg-white text-text-primary"
+                isSelected ? "border-primary-blue bg-primary-blue text-white" : "border-text-secondary bg-white text-text-primary"
               }`}
             >
               {recordCategoryLabels[cat]}
@@ -289,11 +326,16 @@ function ClassificationStep({
           );
         })}
       </div>
+
+      <div className="mt-4">
+        <PersonPicker selectedId={relatedPersonId} onSelect={onSelectPerson} />
+      </div>
+
       <div className="flex-1" />
       <button
         onClick={onSave}
         disabled={selected.size === 0}
-        className="mt-4 h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+        className="mt-4 h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
       >
         この内容で保存する
       </button>

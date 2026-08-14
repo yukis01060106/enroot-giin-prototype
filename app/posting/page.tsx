@@ -15,7 +15,7 @@ export default function PostingPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center justify-between app-header px-2 text-white">
         <div className="flex items-center gap-2">
           <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
             <ArrowLeft size={20} />
@@ -39,7 +39,7 @@ export default function PostingPage() {
             onClick={() => router.push("/posting/create")}
             className="flex items-center gap-3 rounded-card bg-white p-4 text-left text-text-primary shadow-card"
           >
-            <Sparkles size={26} className="text-brand-green" />
+            <Sparkles size={26} className="text-primary-blue" />
             <span className="flex-1 font-bold leading-snug">秘書の美咲といっしょに投稿文を作成する</span>
             <ChevronRight size={20} className="text-text-secondary" />
           </button>
@@ -55,7 +55,7 @@ export default function PostingPage() {
 
         {drafts.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">下書き（{drafts.length}件）</h2>
+            <h2 className="mb-2 mt-6 sec-title">下書き（{drafts.length}件）</h2>
             <div className="flex flex-col gap-2">
               {drafts.map((d) => (
                 <div key={d.id} className="rounded-card bg-white p-3 shadow-card">
@@ -71,7 +71,7 @@ export default function PostingPage() {
                         <Share2 size={11} />
                       </span>
                       {d.lineContent && (
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-green/12 text-brand-green">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-weak text-primary-blue">
                           <MessageCircle size={11} />
                         </span>
                       )}
@@ -98,7 +98,7 @@ export default function PostingPage() {
         title="下書きを削除"
         footer={
           <>
-            <button onClick={() => setDeleteTargetId(null)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setDeleteTargetId(null)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
