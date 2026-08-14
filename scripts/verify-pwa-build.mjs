@@ -77,8 +77,8 @@ if (manifestRaw) {
     check("display が standalone", manifest.display === "standalone", `actual: ${manifest.display}`);
     check("theme_color が #1565c0", manifest.theme_color === "#1565c0", `actual: ${manifest.theme_color}`);
     check(
-      "background_color が #edeff3",
-      manifest.background_color === "#edeff3",
+      "background_color が #f4f6f9",
+      manifest.background_color === "#f4f6f9",
       `actual: ${manifest.background_color}`
     );
 

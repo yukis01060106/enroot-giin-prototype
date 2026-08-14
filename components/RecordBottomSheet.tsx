@@ -25,7 +25,7 @@ export function RecordBottomSheet({ open, onOpenChange }: { open: boolean; onOpe
       <div className="flex flex-col gap-4 pb-2">
         <button
           onClick={goVoice}
-          className="flex h-tap-target items-center justify-center gap-3 rounded-input bg-brand-green text-lg font-bold text-white"
+          className="flex h-tap-target items-center justify-center gap-3 rounded-input bg-primary-blue text-lg font-bold text-white"
         >
           <Mic size={28} />
           音声メモ

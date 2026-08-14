@@ -26,7 +26,7 @@ export default function ContactPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -40,7 +40,7 @@ export default function ContactPage() {
             <input
               value={profile.displayName}
               readOnly
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-neutral-gray px-3 text-text-secondary"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-neutral-gray px-3 text-text-secondary"
             />
           </div>
           <div>
@@ -48,7 +48,7 @@ export default function ContactPage() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
             >
               {categories.map((c) => (
                 <option key={c} value={c}>
@@ -64,13 +64,13 @@ export default function ContactPage() {
               onChange={(e) => setMessage(e.target.value)}
               rows={6}
               placeholder="内容をご記入ください"
-              className="w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
           <button
             onClick={send}
             disabled={sending || !message.trim()}
-            className="flex h-tap-target items-center justify-center rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+            className="flex h-tap-target items-center justify-center rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
           >
             {sending ? <Loader2 size={20} className="animate-spin" /> : "送信する"}
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2, MapPin } from "lucide-react";
+import { Loader2, Lock, MapPin } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
 import { geocodeAddress } from "@/lib/geocodeService";
@@ -26,10 +26,19 @@ export function ResidentFormDialog({
   open,
   onOpenChange,
   editingResident,
+  initialAddress,
+  initialLocation,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editingResident: ResidentModel | null;
+  /** 追加のとき、あらかじめ入れておく住所（地図をタップして逆引きしたもの）。 */
+  initialAddress?: string;
+  /**
+   * 追加のとき、地図で指した座標。これがあるときは住所から座標を引き直さない。
+   * 議員が実際にその家を指した座標のほうが、住所の変換結果より確かなため。
+   */
+  initialLocation?: { latitude: number; longitude: number };
 }) {
   const addResident = useAppStore((s) => s.addResident);
   const updateResident = useAppStore((s) => s.updateResident);
@@ -56,7 +65,7 @@ export function ResidentFormDialog({
     setWasOpen(open);
     if (open) {
       setName(editingResident?.name ?? "");
-      setAddress(editingResident?.address ?? "");
+      setAddress(editingResident?.address ?? initialAddress ?? "");
       setPhone(editingResident?.phone ?? "");
       setMemo(editingResident?.memo ?? "");
       setSupportLevel(editingResident?.supportLevel ?? "neutral");
@@ -73,8 +82,16 @@ export function ResidentFormDialog({
      * 地図をタップして手で直した座標を、保存のたびに上書きしてしまう。
      */
     const addressChanged = trimmedAddress !== (editingResident?.address ?? "").trim();
+    /*
+     * 地図で場所を指してから開いたときは、その座標をそのまま使う。住所から
+     * 引き直すと、議員が指した家とは別の場所（町丁目の代表点など）へピンが
+     * 動いてしまう。編集では使わない（既存の座標を触る話ではないため）。
+     */
+    const pinned = editingResident ? null : (initialLocation ?? null);
     let located: { latitude: number | null; longitude: number | null } | null = null;
-    if (addressChanged) {
+    if (pinned) {
+      located = pinned;
+    } else if (addressChanged) {
       if (!trimmedAddress) {
         // 住所を消したなら地図からも下ろす
         located = { latitude: null, longitude: null };
@@ -154,14 +171,14 @@ export function ResidentFormDialog({
               setLocating(false);
               onOpenChange(false);
             }}
-            className="px-3 py-2 text-text-secondary"
+            className="rounded-input border border-primary-blue bg-white px-4 py-2 font-bold text-primary-blue"
           >
             キャンセル
           </button>
           <button
             onClick={save}
             disabled={!name.trim() || locating}
-            className="flex items-center gap-1.5 rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:border-line-strong disabled:bg-line-strong"
           >
             {locating && <Loader2 size={16} className="animate-spin" />}
             {locating ? "場所を調べています" : "保存"}
@@ -169,65 +186,106 @@ export function ResidentFormDialog({
         </>
       }
     >
-      <input
-        autoFocus
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="お名前 *"
-        aria-label="お名前"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
-      />
-      <input
-        value={address}
-        onChange={(e) => setAddress(e.target.value)}
-        placeholder="住所（任意）"
-        aria-label="住所"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
-      />
-      <p className="flex items-start gap-1.5 text-xs leading-relaxed text-text-secondary">
-        <MapPin size={13} className="mt-0.5 shrink-0" />
-        住所を入れると地図に表示します。番地まで特定できないこともあるので、そのときは地図をタップして位置を直してください。
-      </p>
-      <input
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-        placeholder="電話番号（任意）"
-        aria-label="電話番号"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
-      />
+      <div>
+        <label htmlFor="resident-name" className="mb-1.5 block text-sm font-bold">
+          お名前<span className="ml-1.5 text-xs font-bold text-error">必須</span>
+        </label>
+        <input
+          id="resident-name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="山本 三郎"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+      </div>
 
       <div>
-        <p className="mb-1.5 text-sm font-semibold text-text-secondary">支持の見込み</p>
-        <div className="flex flex-wrap gap-2">
-          {residentSupportLevels.map((level) => (
-            <button
-              key={level}
-              type="button"
-              onClick={() => setSupportLevel(level)}
-              className={`flex items-center gap-1.5 rounded-chip border px-3 py-1.5 text-sm font-semibold ${
-                supportLevel === level
-                  ? "border-brand-green bg-brand-green/10 text-brand-green"
-                  : "border-neutral-gray text-text-secondary"
-              }`}
-            >
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: residentSupportColors[level] }}
-              />
-              {residentSupportLabels[level]}
-            </button>
-          ))}
+        <label htmlFor="resident-address" className="mb-1.5 block text-sm font-bold">
+          ご住所
+        </label>
+        <input
+          id="resident-address"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="大牟田市本町1-2-3"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+        <p className="mt-1.5 flex items-start gap-1.5 text-[13px] leading-relaxed text-text-secondary">
+          <MapPin size={13} className="mt-1 shrink-0" />
+          {/* 地図で指してきたときは座標がもう決まっている。「住所を入れると地図に出る」
+              という案内はその場合ずれるので、実際に起きることに言い換える。 */}
+          {editingResident || !initialLocation
+            ? "住所を入れると地図に表示します。番地まで特定できないこともあるので、そのときは地図をタップして位置を直してください。"
+            : "地図でタップした場所に登録します。住所は自動で入れたものなので、違っていれば直してください。"}
+        </p>
+      </div>
+
+      <div>
+        <label htmlFor="resident-phone" className="mb-1.5 block text-sm font-bold">
+          電話番号
+        </label>
+        <input
+          id="resident-phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="0944-11-1111"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+      </div>
+
+      <div>
+        <p className="mb-1.5 text-sm font-bold">支持の見込み</p>
+        {/*
+         * 4つで1組の択一なので、独立したチップを並べるのではなく1本のセグメントにする。
+         * 「必ずどれか1つ」が形から分かり、押す面も画面幅を4等分した分だけ確保できる。
+         */}
+        <div className="grid grid-cols-4 overflow-hidden rounded-input border border-line-strong">
+          {residentSupportLevels.map((level, i) => {
+            const selected = supportLevel === level;
+            return (
+              <button
+                key={level}
+                type="button"
+                onClick={() => setSupportLevel(level)}
+                aria-pressed={selected}
+                className={`flex h-14 flex-col items-center justify-center gap-1.5 text-sm font-bold ${
+                  i > 0 ? "border-l border-line" : ""
+                } ${
+                  selected
+                    ? "bg-blue-weak text-primary-blue shadow-[inset_0_-3px_0_var(--color-primary-blue)]"
+                    : "bg-white text-text-secondary"
+                }`}
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: residentSupportColors[level] }}
+                />
+                {residentSupportLabels[level]}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <textarea
-        value={memo}
-        onChange={(e) => setMemo(e.target.value)}
-        rows={3}
-        placeholder="メモ（任意）"
-        aria-label="メモ"
-        className="rounded-input bg-neutral-gray p-3 outline-none focus:ring-2 focus:ring-brand-green"
-      />
+      <div>
+        <label htmlFor="resident-memo" className="mb-1.5 block text-sm font-bold">
+          メモ
+        </label>
+        <textarea
+          id="resident-memo"
+          value={memo}
+          onChange={(e) => setMemo(e.target.value)}
+          rows={3}
+          placeholder="関心のあること、ご家族のこと、次に伺うときの話題など"
+          className="w-full rounded-input border border-line-strong bg-white p-3 leading-relaxed outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+      </div>
+
+      <p className="note-block rounded-[2px]">
+        <Lock size={16} className="mt-0.5 shrink-0" />
+        <span>ここに入力した内容は端末の中だけに保存され、外部には送信されません。</span>
+      </p>
     </Dialog>
   );
 }

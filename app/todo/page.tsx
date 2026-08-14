@@ -6,7 +6,7 @@ import { ArrowLeft, Plus, Circle, CheckCircle2, PartyPopper, ListTodo, ChevronRi
 import { useAppStore } from "@/store/appStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatMD } from "@/lib/formatDate";
+import { formatMD, toYmd } from "@/lib/formatDate";
 import type { TodoModel, TodoPriority } from "@/types/models";
 
 /**
@@ -29,10 +29,6 @@ const priorityStyles: Record<TodoPriority, { border: string; dot: string; label:
 
 function monthLabel(d: Date): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月`;
-}
-
-function toDateInputValue(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function sortByDueDate(todos: (TodoModel & { dueDate: string })[]): TodoModel[] {
@@ -95,7 +91,7 @@ function DoneRow({ todo, onToggle }: { todo: TodoModel; onToggle: () => void }) 
       onClick={onToggle}
       className="mb-2 flex w-full items-center gap-3 rounded-card bg-white p-3 text-left opacity-70 shadow-card"
     >
-      <CheckCircle2 size={22} className="shrink-0 text-brand-green" />
+      <CheckCircle2 size={22} className="shrink-0 text-primary-blue" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-text-secondary line-through">{todo.title}</p>
         {todo.completedAt && (
@@ -160,7 +156,7 @@ export default function TodoPage() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -168,11 +164,11 @@ export default function TodoPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 pb-24">
-        <div className="content-action mb-4 flex rounded-input bg-neutral-gray p-1">
+        <div className="content-action mb-4 flex rounded-input border border-line-strong bg-white p-1">
           <button
             onClick={() => setTab("active")}
             className={`flex-1 rounded-input py-2 text-sm font-semibold transition-colors ${
-              tab === "active" ? "bg-white text-brand-green shadow-card" : "text-text-secondary"
+              tab === "active" ? "bg-white text-primary-blue shadow-card" : "text-text-secondary"
             }`}
           >
             未完了{activeTodos.length > 0 && ` (${activeTodos.length})`}
@@ -180,7 +176,7 @@ export default function TodoPage() {
           <button
             onClick={() => setTab("done")}
             className={`flex-1 rounded-input py-2 text-sm font-semibold transition-colors ${
-              tab === "done" ? "bg-white text-brand-green shadow-card" : "text-text-secondary"
+              tab === "done" ? "bg-white text-primary-blue shadow-card" : "text-text-secondary"
             }`}
           >
             完了{doneTodos.length > 0 && ` (${doneTodos.length})`}
@@ -206,7 +202,7 @@ export default function TodoPage() {
             <p className="mb-3 text-sm text-text-secondary">直近{HISTORY_MONTHS}ヶ月分を表示しています</p>
             {doneGroups.map((g) => (
               <div key={g.label} className="mb-2">
-                <h2 className="py-2 text-lg font-bold">{g.label}</h2>
+                <h2 className="py-2 sec-title">{g.label}</h2>
                 {g.todos.map((t) => (
                   <DoneRow key={t.id} todo={t} onToggle={() => toggleTodo(t.id)} />
                 ))}
@@ -223,7 +219,7 @@ export default function TodoPage() {
 
       <button
         onClick={openAddDialog}
-        className="absolute bottom-5 right-5 flex h-14 items-center gap-2 rounded-full bg-brand-green px-5 font-bold text-white shadow-raised"
+        className="absolute bottom-5 right-5 flex h-tap-target items-center gap-2 rounded-input border border-blue-dark bg-primary-blue px-5 text-[17px] font-bold text-white"
       >
         <Plus size={20} />
         やることを追加する
@@ -247,6 +243,7 @@ function TodoFormDialog({
   const updateTodo = useAppStore((s) => s.updateTodo);
   const removeTodo = useAppStore((s) => s.removeTodo);
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState<TodoPriority>("medium");
 
@@ -259,7 +256,8 @@ function TodoFormDialog({
     setWasOpen(open);
     if (open) {
       setTitle(editingTodo?.title ?? "");
-      setDueDate(editingTodo?.dueDate ? toDateInputValue(new Date(editingTodo.dueDate)) : "");
+      setDescription(editingTodo?.description ?? "");
+      setDueDate(editingTodo?.dueDate ? toYmd(new Date(editingTodo.dueDate)) : "");
       setPriority(editingTodo?.priority ?? "medium");
     }
   }
@@ -267,10 +265,17 @@ function TodoFormDialog({
   function save() {
     if (!title.trim()) return;
     const dueDateIso = dueDate ? new Date(dueDate).toISOString() : undefined;
+    // 内容は任意。空欄で保存したら「書かれていない」状態に戻す（空文字を残さない）。
+    const body = description.trim() || null;
     if (editingTodo) {
-      updateTodo(editingTodo.id, { title: title.trim(), dueDate: dueDateIso ?? null, priority });
+      updateTodo(editingTodo.id, {
+        title: title.trim(),
+        description: body,
+        dueDate: dueDateIso ?? null,
+        priority,
+      });
     } else {
-      addTodo({ title: title.trim(), dueDate: dueDateIso, priority });
+      addTodo({ title: title.trim(), description: body ?? undefined, dueDate: dueDateIso, priority });
     }
     onOpenChange(false);
   }
@@ -284,9 +289,9 @@ function TodoFormDialog({
   const tomorrow = new Date(today.getTime() + 86400000);
   const nextWeek = new Date(today.getTime() + 7 * 86400000);
   const datePresets = [
-    { label: "今日", value: toDateInputValue(today) },
-    { label: "明日", value: toDateInputValue(tomorrow) },
-    { label: "来週", value: toDateInputValue(nextWeek) },
+    { label: "今日", value: toYmd(today) },
+    { label: "明日", value: toYmd(tomorrow) },
+    { label: "来週", value: toYmd(nextWeek) },
   ];
 
   return (
@@ -301,10 +306,10 @@ function TodoFormDialog({
               削除
             </button>
           )}
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
-          <button onClick={save} className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white">
+          <button onClick={save} className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white">
             保存
           </button>
         </>
@@ -314,14 +319,26 @@ function TodoFormDialog({
         autoFocus
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        placeholder="内容"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        placeholder="タイトル"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+      />
+      {/*
+       * 内容は任意。一覧に出るのはタイトルだけなので、ここには「着手するときに
+       * 手元にほしいこと」（担当者・経緯・電話番号）をまとめて書ける広さを持たせる。
+       * 高さは 6.5行ぶん（行の高さ1.5rem × 6.5 ＋ 上下padding ＋ 枠線）。
+       * 半端な 0.5行は、下にまだ続きがあることを見せるための余白。
+       */}
+      <textarea
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        placeholder="内容（任意）"
+        className="h-[calc(6.5*1.5rem+1rem+2px)] resize-none rounded-input border border-line-strong bg-white px-3 py-2 leading-6 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         type="date"
         value={dueDate}
         onChange={(e) => setDueDate(e.target.value)}
-        className="h-tap-target rounded-input bg-neutral-gray px-3"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3"
       />
       <div className="flex gap-2">
         {datePresets.map((preset) => (
@@ -330,7 +347,7 @@ function TodoFormDialog({
             type="button"
             onClick={() => setDueDate(preset.value)}
             className={`flex-1 rounded-chip border px-3 py-1.5 text-sm font-semibold ${
-              dueDate === preset.value ? "border-brand-green bg-brand-green/10 text-brand-green" : "border-neutral-gray text-text-secondary"
+              dueDate === preset.value ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
             }`}
           >
             {preset.label}
@@ -340,7 +357,7 @@ function TodoFormDialog({
           <button
             type="button"
             onClick={() => setDueDate("")}
-            className="rounded-chip border border-neutral-gray px-3 py-1.5 text-sm font-semibold text-text-secondary"
+            className="rounded-chip border border-line-strong px-3 py-1.5 text-sm font-semibold text-text-secondary"
           >
             期限なし
           </button>

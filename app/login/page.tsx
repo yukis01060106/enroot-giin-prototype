@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, FlaskConical } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import { Eye, EyeOff, FlaskConical, Lock } from "lucide-react";
+import { useAppStore, SESSION_MAX_HOURS } from "@/store/appStore";
 import { showNotReady } from "@/lib/notReady";
 
 /**
@@ -42,13 +42,21 @@ export default function LoginPage() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-scaffold-bg">
-      <div className="bg-gradient-primary px-6 pb-10 pt-14 text-white">
-        <h1 className="text-2xl font-bold">En Root</h1>
-        <p className="mt-1 text-sm text-white/90">議員エディション</p>
+      {/* ブランド帯。案Aは影も浮きもなく、帯の下端を濃い線で締めるだけにする */}
+      <div className="app-header px-6 pb-7 pt-10 text-white">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-[4px] border-2 border-white text-xl font-bold">
+            E
+          </span>
+          <h1 className="text-2xl font-bold tracking-wide">En Root</h1>
+        </div>
+        <p className="mt-2 text-sm tracking-widest text-white/85">議員エディション</p>
       </div>
 
-      <form onSubmit={submit} className="content-form -mt-6 flex flex-col gap-4 rounded-card bg-white p-5 shadow-card">
-        <h2 className="text-lg font-bold">ログイン</h2>
+      {/* 案Aのログインはフォームをカードで囲わない。入力欄そのものが罫線を持つので、
+          外側にもう一段の枠を足すと線が二重になって「書類の枠」に見えてしまう。 */}
+      <form onSubmit={submit} className="content-form mt-5 flex flex-col gap-4 px-4">
+        <h2 className="sec-title">ログイン</h2>
 
         {/*
           端末を貸したり引き継いだりすると前の議員のセッションが残っている。
@@ -79,7 +87,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        <div className="flex items-start gap-2 rounded-input bg-warning/10 p-3 text-sm text-warning">
+        <div className="note-block rounded-[2px]">
           <FlaskConical size={16} className="mt-0.5 shrink-0" />
           <span>
             認証機能は未接続です。入力内容は確認されず、どのメールアドレス・パスワードでもログインできます。
@@ -87,7 +95,7 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <label htmlFor="login-email" className="mb-1 block font-semibold">
+          <label htmlFor="login-email" className="mb-1.5 block text-sm font-bold">
             メールアドレス
           </label>
           <input
@@ -97,12 +105,12 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="例）giin@example.jp"
-            className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
         </div>
 
         <div>
-          <label htmlFor="login-password" className="mb-1 block font-semibold">
+          <label htmlFor="login-password" className="mb-1.5 block text-sm font-bold">
             パスワード
           </label>
           <div className="relative">
@@ -112,7 +120,7 @@ export default function LoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 pr-12 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 pr-12 outline-none focus:ring-2 focus:ring-primary-blue"
             />
             <button
               type="button"
@@ -125,28 +133,46 @@ export default function LoginPage() {
           </div>
         </div>
 
+        {/* 案Aのボタンは押せる面を画面幅いっぱいに取る。無効時は薄くするのではなく
+            灰色に塗る（半透明だと「押せるのに反応しない」ように見えるため） */}
         <button
           type="submit"
           disabled={!canSubmit}
-          className="h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="h-tap-target rounded-input border border-blue-dark bg-primary-blue text-[17px] font-bold text-white disabled:border-line-strong disabled:bg-line-strong"
         >
           ログイン
         </button>
 
+        <Link
+          href="/signup"
+          className="flex h-tap-target items-center justify-center rounded-input border border-primary-blue bg-white text-[17px] font-bold text-primary-blue"
+        >
+          招待コードでアカウントを作成
+        </Link>
+
         <button
           type="button"
           onClick={() => showNotReady("パスワードの再設定")}
-          className="text-sm text-text-secondary underline decoration-dotted underline-offset-4"
+          className="text-[15px] text-primary-blue underline underline-offset-4"
         >
-          パスワードをお忘れですか？
+          パスワードをお忘れの方
         </button>
       </form>
 
-      <div className="content-form mt-4 pb-8 text-center text-sm">
+      <div className="content-form mt-4 px-4 text-center text-sm">
         <p className="text-text-secondary">はじめてご利用の方は、招待を受けた議員のみご登録いただけます。</p>
-        <Link href="/signup" className="mt-1 inline-block font-semibold text-primary-blue underline underline-offset-4">
-          招待コードをお持ちの方はこちら
-        </Link>
+      </div>
+
+      {/* 自動ログアウトは黙って発動すると「勝手に落ちた」としか見えない。
+          いつ・なぜ切れるのかをログインの時点で見せておく。 */}
+      <div className="content-form mx-4 mb-8 mt-4 flex items-start gap-3 rounded-card bg-white p-4 shadow-card">
+        <Lock size={20} className="mt-0.5 shrink-0 text-text-secondary" />
+        <div>
+          <p className="text-[15px] font-bold">ログインから{SESSION_MAX_HOURS}時間で自動的にログアウトします</p>
+          <p className="mt-0.5 text-[13px] leading-relaxed text-text-secondary">
+            住民の相談内容を扱うため、端末を離れたときの覗き見を防ぎます。操作していても延長されません。
+          </p>
+        </div>
       </div>
     </div>
   );

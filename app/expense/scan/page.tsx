@@ -111,7 +111,7 @@ export default function ReceiptScanPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/expense")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -131,7 +131,7 @@ export default function ReceiptScanPage() {
             />
             {scanning ? (
               <>
-                <Loader2 size={36} className="animate-spin text-brand-green" />
+                <Loader2 size={36} className="animate-spin text-primary-blue" />
                 <p className="text-lg font-bold">読み取っています…</p>
               </>
             ) : (
@@ -141,7 +141,7 @@ export default function ReceiptScanPage() {
                 </div>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+                  className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
                 >
                   <Camera size={20} />
                   撮影する
@@ -156,7 +156,7 @@ export default function ReceiptScanPage() {
               <img src={photoUrl} alt="レシート" className="h-40 w-full rounded-card object-cover shadow-card" />
             )}
             {usedRealOcr ? (
-              <div className="flex items-start gap-2 rounded-input bg-brand-green/10 p-3 text-sm text-brand-green">
+              <div className="flex items-start gap-2 rounded-input bg-blue-weak p-3 text-sm text-primary-blue">
                 <Sparkles size={16} className="mt-0.5 shrink-0" />
                 <span>AIがレシートの文字を読み取り、費目・金額を自動入力しました。これはAIの生成です。最終的な内容はご自身でご確認ください。</span>
               </div>
@@ -171,7 +171,7 @@ export default function ReceiptScanPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
               >
                 {activeCategories.map((c) => (
                   <option key={c} value={c}>
@@ -186,7 +186,7 @@ export default function ReceiptScanPage() {
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
               />
             </div>
             <div>
@@ -194,7 +194,7 @@ export default function ReceiptScanPage() {
               <input
                 value={store}
                 onChange={(e) => setStore(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
               />
             </div>
             <div>
@@ -202,10 +202,10 @@ export default function ReceiptScanPage() {
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
               />
             </div>
-            <button onClick={save} className="h-tap-target rounded-input bg-brand-green font-bold text-white">
+            <button onClick={save} className="h-tap-target rounded-input bg-primary-blue font-bold text-white">
               保存する
             </button>
           </div>

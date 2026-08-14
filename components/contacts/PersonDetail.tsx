@@ -48,7 +48,7 @@ export function PersonDetail({ personId }: { personId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/contacts")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -78,7 +78,7 @@ export function PersonDetail({ personId }: { personId: string }) {
               {person.phone && (
                 <a
                   href={`tel:${person.phone}`}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-input bg-brand-green/10 py-3 font-semibold text-brand-green"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-input bg-blue-weak py-3 font-semibold text-primary-blue"
                 >
                   <Phone size={20} />
                   電話
@@ -98,7 +98,7 @@ export function PersonDetail({ personId }: { personId: string }) {
         </div>
 
         <div className="mb-2 mt-5 flex items-center justify-between">
-          <h2 className="text-lg font-bold">タグ</h2>
+          <h2 className="sec-title">タグ</h2>
           <button
             className="flex items-center gap-1 text-sm font-semibold text-primary-blue"
             onClick={() => {
@@ -117,7 +117,7 @@ export function PersonDetail({ personId }: { personId: string }) {
             {person.tags.map((t) => (
               <span
                 key={t}
-                className="rounded-chip bg-brand-green/10 px-3 py-1.5 text-sm font-semibold text-brand-green"
+                className="rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
               >
                 {t}
               </span>
@@ -125,7 +125,7 @@ export function PersonDetail({ personId }: { personId: string }) {
           </div>
         )}
 
-        <h2 className="mb-2 mt-5 text-lg font-bold">接触履歴</h2>
+        <h2 className="mb-2 mt-5 sec-title">接触履歴</h2>
         <div className="flex items-center justify-between gap-2 rounded-card bg-white p-3 shadow-card">
           <span>
             {person.lastContactAt
@@ -137,7 +137,7 @@ export function PersonDetail({ personId }: { personId: string }) {
               logContact(person.id);
               showToast("連絡日を今日に更新しました");
             }}
-            className="flex shrink-0 items-center gap-1 rounded-chip bg-brand-green/10 px-3 py-1.5 text-sm font-semibold text-brand-green"
+            className="flex shrink-0 items-center gap-1 rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
           >
             <PhoneCall size={14} />
             連絡しました
@@ -156,7 +156,7 @@ export function PersonDetail({ personId }: { personId: string }) {
               setConsultText("");
               setConsultDialogOpen(true);
             }}
-            className="flex shrink-0 items-center gap-1 rounded-chip bg-brand-green/10 px-3 py-1.5 text-sm font-semibold text-brand-green"
+            className="flex shrink-0 items-center gap-1 rounded-chip bg-blue-weak px-3 py-1.5 text-sm font-semibold text-primary-blue"
           >
             <Plus size={14} />
             相談を追加
@@ -180,7 +180,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                   </button>
                 </div>
                 {unlinkingId === r.id && (
-                  <div className="mt-2 flex items-center gap-2 rounded-input bg-neutral-gray px-3 py-2">
+                  <div className="mt-2 flex items-center gap-2 rounded-input border border-line-strong bg-white px-3 py-2">
                     <p className="flex-1 text-sm text-text-secondary">
                       この相談を{person.name}さんから外しますか？（記録自体は残ります）
                     </p>
@@ -212,7 +212,7 @@ export function PersonDetail({ personId }: { personId: string }) {
         title="タグを編集"
         footer={
           <>
-            <button onClick={() => setTagDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setTagDialogOpen(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -220,7 +220,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                 updatePersonTags(person.id, draftTags);
                 setTagDialogOpen(false);
               }}
-              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white"
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white"
             >
               保存
             </button>
@@ -239,7 +239,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                   )
                 }
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  selected ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+                  selected ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
                 }`}
               >
                 {tag}
@@ -255,7 +255,7 @@ export function PersonDetail({ personId }: { personId: string }) {
         title={`${person.name}さんからの相談`}
         footer={
           <>
-            <button onClick={() => setConsultDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setConsultDialogOpen(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -268,7 +268,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                 showToast("相談を記録しました");
               }}
               disabled={!consultText.trim()}
-              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40"
             >
               保存
             </button>
@@ -282,7 +282,7 @@ export function PersonDetail({ personId }: { personId: string }) {
           rows={5}
           placeholder="どんなご相談でしたか？"
           aria-label="相談の内容"
-          className="rounded-input bg-neutral-gray p-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
         <p className="text-xs leading-relaxed text-text-secondary">
           住民の方の健康状態・病歴など、特に配慮が必要な情報は書かないようご注意ください。

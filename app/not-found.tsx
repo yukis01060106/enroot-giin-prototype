@@ -16,7 +16,7 @@ import { BottomNav } from "@/components/BottomNav";
 export default function NotFound() {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center bg-gradient-primary px-4 text-white">
+      <header className="flex h-14 shrink-0 items-center app-header px-4 text-white">
         <h1 className="text-lg font-bold">ページが見つかりません</h1>
       </header>
 
@@ -34,7 +34,7 @@ export default function NotFound() {
 
           <Link
             href="/"
-            className="content-action mt-6 flex h-tap-target items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+            className="content-action mt-6 flex h-tap-target items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
           >
             <Home size={20} />
             ホームに戻る

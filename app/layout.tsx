@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
 import { AuthGate } from "@/components/AuthGate";
-import { IdleLogout } from "@/components/IdleLogout";
+import { SessionExpiry } from "@/components/SessionExpiry";
 import { PrivacyNoticeDialog } from "@/components/PrivacyNoticeDialog";
 import { ScreenshotDeterrence } from "@/components/ScreenshotDeterrence";
 import { SideNav } from "@/components/SideNav";
@@ -90,18 +90,19 @@ export const viewport: Viewport = {
 };
 
 /**
- * アプリシェル。幅によって2つの姿を持つ。
+ * アプリシェル。本文はどの画面幅でもブラウザ幅いっぱいに広がる。
+ * 変わるのはナビの位置だけ。
  *
- * 1023px以下: 従来どおり、中央寄せ・幅制限のレターボックス表示（480→640→768px）。
- *   ナビは本文下部の下部タブ（BottomNav）。スマートフォン実機は最初の段階を
- *   下回るため素通しで表示される。
+ * 1023px以下: ナビは本文下部の下部タブ（BottomNav）。
+ * 1024px以上: 左に固定サイドバー（SideNav）が出て、下部タブは重複するため隠れる。
  *
- * 1024px以上: 左に固定サイドバー（SideNav）、右の本文がブラウザ幅いっぱいまで広がる。
- *   下部タブはサイドバーと重複するため隠れる。
+ * 以前は1023px以下を480→640→768pxで中央寄せするレターボックス表示にしていたが、
+ * タブレット幅で左右に何もない帯が残るだけなので撤去した（globals.css の
+ * app-shell-width ごと削除済み）。中身の読みやすさの上限は content-prose /
+ * content-form / content-action が個別に持っており、そちらは残している。
  *
- * 以前は body を primary-blue で塗り、幅制限の外側を青い帯として見せていたが、
- * 本文が全幅に広がると帯が出る余地がなく、中途半端に青が覗くだけになるため撤去した。
- * 背景は全幅で scaffold-bg に統一する（480px以下では元々青が見えないので変化なし）。
+ * 背景は全幅で scaffold-bg。以前は body を primary-blue で塗り、幅制限の外側を
+ * 青い帯として見せていたが、本文が全幅に広がると帯が出る余地がない。
  */
 export default function RootLayout({
   children,
@@ -117,7 +118,7 @@ export default function RootLayout({
           */}
           <div
             data-testid="app-shell-content"
-            className="app-shell-content app-shell-width min-w-0 flex-1 overflow-hidden"
+            className="app-shell-content min-w-0 flex-1 overflow-hidden"
           >
             <HydrationGate>
               {/*
@@ -126,7 +127,7 @@ export default function RootLayout({
                 振り分ける（AuthGate内のコメント参照）。
               */}
               <AuthGate>
-                <IdleLogout />
+                <SessionExpiry />
                 <PrivacyNoticeDialog />
                 {children}
               </AuthGate>

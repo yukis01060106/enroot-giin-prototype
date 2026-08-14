@@ -247,7 +247,7 @@ export default function SecretaryPage() {
         実際の口からずれてしまう（横に広がるほど顔も過剰に拡大されて構図も崩れる）。
         箱の外側はブランドグラデーションで埋めて、切り出しではなく意図した額装に見せる。
       */}
-      <div className="relative h-[30vh] shrink-0 overflow-hidden rounded-b-[28px] bg-gradient-primary">
+      <div className="relative h-[30vh] shrink-0 overflow-hidden border-b-[3px] border-blue-dark bg-primary-blue">
         <SpeakingCharacter
           imageSrc={withBasePath("/images/secretary_misaki.png")}
           isSpeaking={isSpeaking}
@@ -259,12 +259,12 @@ export default function SecretaryPage() {
           // クロップ後の見え方に合わせて再校正した値をここで渡す。
           mouth={{ top: "54%", left: "49%", width: "11%", height: "5%" }}
         />
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-[28px] bg-gradient-to-t from-black/55 to-transparent px-4 pb-3 pt-6">
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/55 to-transparent px-4 pb-3 pt-6">
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold text-white">{secretaryName}</span>
             {isSupabaseConfigured ? (
               <span className="flex items-center gap-1 rounded-chip bg-white/25 px-2 py-0.5 text-xs font-semibold text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-green" />
+                <span className="h-1.5 w-1.5 rounded-full bg-primary-blue" />
                 AI秘書
               </span>
             ) : (
@@ -303,8 +303,8 @@ export default function SecretaryPage() {
                 <div
                   className={`max-w-[85%] whitespace-pre-wrap px-3 py-2 text-sm ${
                     m.role === "user"
-                      ? "rounded-2xl rounded-br-md bg-brand-green text-white"
-                      : "rounded-2xl rounded-bl-md bg-white text-text-primary shadow-card"
+                      ? "rounded-card rounded-br-[2px] bg-primary-blue text-white"
+                      : "rounded-card rounded-bl-[2px] bg-white text-text-primary shadow-card"
                   }`}
                 >
                   {m.content}
@@ -325,7 +325,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToCheckin(i, t, true)}
                             aria-label="完了しました"
-                            className="flex items-center gap-1 rounded-chip bg-brand-green px-3 py-1.5 font-semibold text-white"
+                            className="flex items-center gap-1 rounded-chip bg-primary-blue px-3 py-1.5 font-semibold text-white"
                           >
                             <Check size={16} />
                             完了
@@ -333,7 +333,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToCheckin(i, t, false)}
                             aria-label="まだです"
-                            className="flex items-center gap-1 rounded-chip border border-neutral-gray px-3 py-1.5 font-semibold text-text-secondary"
+                            className="flex items-center gap-1 rounded-chip border border-line-strong px-3 py-1.5 font-semibold text-text-secondary"
                           >
                             <X size={16} />
                             まだ
@@ -364,7 +364,7 @@ export default function SecretaryPage() {
                           <button
                             onClick={() => respondToContactReminder(i, p, false)}
                             aria-label="あとで連絡します"
-                            className="flex items-center gap-1 rounded-chip border border-neutral-gray px-3 py-1.5 font-semibold text-text-secondary"
+                            className="flex items-center gap-1 rounded-chip border border-line-strong px-3 py-1.5 font-semibold text-text-secondary"
                           >
                             <X size={16} />
                             あとで
@@ -379,7 +379,7 @@ export default function SecretaryPage() {
           })}
           {isTyping && (
             <div className="flex animate-message-in items-start">
-              <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-white px-4 py-3.5 shadow-card">
+              <div className="flex items-center gap-1 rounded-card rounded-bl-[2px] bg-white px-4 py-3.5 shadow-card">
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary [animation-delay:-0.3s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary [animation-delay:-0.15s]" />
                 <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-secondary" />
@@ -389,13 +389,13 @@ export default function SecretaryPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto border-t border-neutral-gray px-4 py-2">
+      <div className="flex gap-2 overflow-x-auto border-t border-line-strong px-4 py-2">
         {quickMenuItems.map(({ label, icon: Icon }) => (
           <button
             key={label}
             onClick={() => sendQuickMenu(label)}
             disabled={isTyping}
-            className="flex shrink-0 items-center gap-1.5 rounded-chip border border-brand-green px-3 py-1.5 text-sm font-semibold text-brand-green disabled:opacity-40"
+            className="flex shrink-0 items-center gap-1.5 rounded-chip border border-primary-blue px-3 py-1.5 text-sm font-semibold text-primary-blue disabled:opacity-40"
           >
             <Icon size={15} />
             {label}
@@ -417,7 +417,7 @@ export default function SecretaryPage() {
       )}
 
       <form
-        className="flex items-center gap-2 border-t border-neutral-gray px-4 py-3"
+        className="flex items-center gap-2 border-t border-line-strong px-4 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           sendUser(input);
@@ -429,7 +429,7 @@ export default function SecretaryPage() {
           onClick={toggleVoiceInput}
           disabled={voiceTranscribing}
           className={`relative flex h-tap-target w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-            voiceRecording ? "bg-error text-white" : "text-brand-green"
+            voiceRecording ? "bg-error text-white" : "text-primary-blue"
           }`}
         >
           {voiceRecording && <span className="absolute inset-0 animate-ping rounded-full bg-error/60" />}
@@ -446,12 +446,12 @@ export default function SecretaryPage() {
           placeholder={
             voiceRecording ? "話してください…（もう一度マイクをタップで終了）" : voiceTranscribing ? "文字に変換しています…" : "メッセージを入力"
           }
-          className="h-tap-target flex-1 rounded-input bg-neutral-gray px-4 text-base outline-none focus:ring-2 focus:ring-brand-green disabled:opacity-60"
+          className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-4 text-base outline-none focus:ring-2 focus:ring-primary-blue disabled:opacity-60"
         />
         <button
           type="submit"
           aria-label="送信"
-          className="flex h-tap-target w-10 shrink-0 items-center justify-center text-brand-green"
+          className="flex h-tap-target w-10 shrink-0 items-center justify-center text-primary-blue"
         >
           <Send size={22} />
         </button>

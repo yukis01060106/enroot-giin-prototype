@@ -54,7 +54,7 @@ function SignupInner() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-scaffold-bg">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/login")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -70,7 +70,7 @@ function SignupInner() {
         </div>
 
         {inviteFromUrl && (
-          <div className="flex items-start gap-2 rounded-input bg-brand-green/10 p-3 text-sm text-brand-green">
+          <div className="flex items-start gap-2 rounded-input bg-blue-weak p-3 text-sm text-primary-blue">
             <TicketCheck size={16} className="mt-0.5 shrink-0" />
             <span>招待リンクから開かれました。招待コードを入力済みにしています。</span>
           </div>
@@ -86,7 +86,7 @@ function SignupInner() {
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="山田"
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
           <div className="flex-1">
@@ -98,7 +98,7 @@ function SignupInner() {
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="太郎"
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
         </div>
@@ -114,7 +114,7 @@ function SignupInner() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="例）giin@example.jp"
-            className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
         </div>
 
@@ -129,7 +129,7 @@ function SignupInner() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 pr-12 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 pr-12 outline-none focus:ring-2 focus:ring-primary-blue"
             />
             <button
               type="button"
@@ -151,14 +151,14 @@ function SignupInner() {
             value={inviteCode}
             onChange={(e) => setInviteCode(e.target.value)}
             placeholder="例）ABCD-EFGH-JKMN"
-            className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 font-mono outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 font-mono outline-none focus:ring-2 focus:ring-primary-blue"
           />
         </div>
 
         <button
           type="submit"
           disabled={!canSubmit}
-          className="mt-2 h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="mt-2 h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           アカウントを作成する
         </button>

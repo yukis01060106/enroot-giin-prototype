@@ -41,13 +41,13 @@ export function PersonPicker({
       <p className="mb-1.5 font-bold">関連する人物（任意）</p>
 
       {selected ? (
-        <div className="flex items-center gap-2 rounded-input bg-brand-green/10 px-3 py-2">
-          <UserRound size={16} className="shrink-0 text-brand-green" />
-          <span className="min-w-0 flex-1 truncate font-semibold text-brand-green">{selected.name}</span>
+        <div className="flex items-center gap-2 rounded-input bg-blue-weak px-3 py-2">
+          <UserRound size={16} className="shrink-0 text-primary-blue" />
+          <span className="min-w-0 flex-1 truncate font-semibold text-primary-blue">{selected.name}</span>
           <button
             onClick={() => onSelect(null)}
             aria-label="関連する人物の選択を解除"
-            className="shrink-0 rounded-full p-1 text-brand-green"
+            className="shrink-0 rounded-full p-1 text-primary-blue"
           >
             <X size={16} />
           </button>
@@ -61,7 +61,7 @@ export function PersonPicker({
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="名刺から探す"
               aria-label="関連する人物を検索"
-              className="h-tap-target w-full rounded-input bg-neutral-gray pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ export function PersonPicker({
               <button
                 key={p.id}
                 onClick={() => onSelect(p.id)}
-                className="rounded-chip border border-neutral-gray px-3 py-1.5 text-sm font-semibold text-text-secondary"
+                className="rounded-chip border border-line-strong px-3 py-1.5 text-sm font-semibold text-text-secondary"
               >
                 {p.name}
               </button>

@@ -94,7 +94,7 @@ async function newContext(width) {
       "enroot-app-storage",
       JSON.stringify({
         // ログインが要るようになったので、認証済みの状態から始める
-        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true },
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, sessionStartedAt: new Date().toISOString(), privacyNoticeAcknowledged: true },
         version: 1,
       })
     );
@@ -107,7 +107,7 @@ const bottomNavSel = '[data-testid="bottom-nav"]';
 
 console.log(`\nPC幅のサイドバー検証 (${origin})\n`);
 
-// --- 1024px未満: 従来どおり下部タブのみ ---------------------------------
+// --- 1024px未満: 下部タブのみ・本文は画面いっぱい -------------------------
 for (const width of mobileWidths) {
   const context = await newContext(width);
   const page = await context.newPage();
@@ -119,6 +119,25 @@ for (const width of mobileWidths) {
   if (!(await page.locator(bottomNavSel).isVisible())) {
     fail(`${width}px: 下部タブが表示されていない（1024px未満では従来どおり出す）`);
   }
+
+  /*
+   * 本文が画面幅いっぱいであること。かつて480/640/768pxで中央寄せしていた名残が
+   * 復活すると、768/1023pxのようなタブレット幅で左右に何もない帯が出る。
+   * 幅の合計だけ見ると padding と区別が付かないので、左右の端で判定する。
+   */
+  const geom = await page.evaluate(() => {
+    const content = document.querySelector('[data-testid="app-shell-content"]');
+    if (!content) return null;
+    const r = content.getBoundingClientRect();
+    return { left: Math.round(r.left), right: Math.round(r.right), viewport: document.documentElement.clientWidth };
+  });
+
+  if (!geom) {
+    fail(`${width}px: 本文コンテナが見つからない`);
+  } else if (geom.left > 1 || Math.abs(geom.right - geom.viewport) > 1) {
+    fail(`${width}px: 本文が画面いっぱいでない（左端 ${geom.left} / 右端 ${geom.right} / 画面 ${geom.viewport}）`);
+  }
+
   await context.close();
 }
 console.log(`  1024px未満(${mobileWidths.join("/")}px): 検査完了`);
@@ -139,7 +158,7 @@ console.log(`  1024px未満(${mobileWidths.join("/")}px): 検査完了`);
     window.localStorage.setItem(
       "enroot-app-storage",
       JSON.stringify({
-        state: { onboardingComplete: false, hasOpenedHome: false, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true },
+        state: { onboardingComplete: false, hasOpenedHome: false, isAuthenticated: true, sessionStartedAt: new Date().toISOString(), privacyNoticeAcknowledged: true },
         version: 1,
       })
     )
@@ -167,9 +186,8 @@ for (const width of desktopWidths) {
   }
 
   /*
-   * 本文がブラウザ幅いっぱいまで広がっていること。
-   * 「896pxで頭打ち」の状態を退行として検出したいので、
-   * サイドバーの右端から画面右端までを本文が占めているかで見る。
+   * 本文がサイドバーの右端から画面右端までを占めていること。
+   * 「896pxで頭打ち」の状態を退行として検出する。
    */
   const geom = await page.evaluate((sel) => {
     const side = document.querySelector(sel);

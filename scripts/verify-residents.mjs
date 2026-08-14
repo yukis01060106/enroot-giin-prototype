@@ -73,8 +73,8 @@ const BLANK_PNG = Buffer.from(
 
 const browser = await chromium.launch();
 
-async function newSession(stateOverrides = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+async function newSession(stateOverrides = {}, contextOptions = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 }, ...contextOptions });
 
   await context.addInitScript(
     ({ key, s }) => {
@@ -88,7 +88,7 @@ async function newSession(stateOverrides = {}) {
         onboardingComplete: true,
         hasOpenedHome: true,
         isAuthenticated: true,
-        autoLogoutMinutes: null,
+        sessionStartedAt: new Date().toISOString(),
         privacyNoticeAcknowledged: true,
         ...stateOverrides,
       },
@@ -102,12 +102,28 @@ async function newSession(stateOverrides = {}) {
   await context.route("**://tile.openstreetmap.org/**", (route) =>
     route.fulfill({ status: 200, contentType: "image/png", body: BLANK_PNG })
   );
-  // 住所→座標も決め打ちで返す
+  // 住所→座標（/search）と 座標→住所（/reverse）も決め打ちで返す
   await context.route("**://nominatim.openstreetmap.org/**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify([{ lat: "33.0350", lon: "130.4400", display_name: "福岡県大牟田市（テスト）" }]),
+      body: route.request().url().includes("/reverse")
+        ? JSON.stringify({
+            lat: "33.0350",
+            lon: "130.4400",
+            // 実サービスと同じく、小さい単位から並んだ表記と内訳の両方を返す
+            display_name: "1, 検証町, 大牟田市, 福岡県, 836-0843, 日本",
+            address: {
+              house_number: "1",
+              road: "県道",
+              quarter: "検証町",
+              city: "大牟田市",
+              province: "福岡県",
+              postcode: "836-0843",
+              country: "日本",
+            },
+          })
+        : JSON.stringify([{ lat: "33.0350", lon: "130.4400", display_name: "福岡県大牟田市（テスト）" }]),
     })
   );
 
@@ -247,17 +263,35 @@ console.log("\n4. 訪問の記録");
   await page.goto(`${origin}/residents/`, { waitUntil: "networkidle" });
 
   await page.getByText("小林 健一").first().click();
+
+  // 会えた／不在を選ぶまでは登録できないこと
+  const registerButton = page.getByRole("button", { name: "登録", exact: true });
+  if (!(await registerButton.isDisabled().catch(() => false))) {
+    fail("会えた／不在を選ぶ前から登録ボタンが押せる");
+  } else {
+    pass("会えた／不在を選ぶまで登録ボタンは押せない");
+  }
+
   await page.getByLabel("訪問のメモ").fill("夕方に伺って在宅を確認");
   await page.getByRole("button", { name: "会えた" }).click();
+  await page.waitForTimeout(200);
+
+  // 選んだだけでは保存されないこと（登録ボタンを押して初めて残る）
+  const beforeRegister = (await readResidents(page)).find((r) => r.name === "小林 健一");
+  const visitsBefore = beforeRegister?.visits?.length ?? 0;
+
+  await registerButton.click();
   await page.waitForTimeout(400);
 
   const residents = await readResidents(page);
   const kobayashi = residents.find((r) => r.name === "小林 健一");
   const latest = kobayashi?.visits?.[0];
-  if (!latest) fail("訪問の記録が保存されていない");
+  if (visitsBefore !== (kobayashi?.visits?.length ?? 0) - 1) {
+    fail("会えた／不在を選んだだけで記録されている（登録ボタンを押していない）");
+  } else if (!latest) fail("訪問の記録が保存されていない");
   else if (latest.met !== true) fail("「会えた」が記録されていない");
   else if (latest.note !== "夕方に伺って在宅を確認") fail("訪問のメモが保存されていない");
-  else pass("訪問（会えた・メモ付き）を記録できる");
+  else pass("会えたを選び、登録ボタンで記録できる（メモ付き）");
 
   // 履歴に出ていること
   if (!(await page.getByText("夕方に伺って在宅を確認").first().isVisible().catch(() => false))) {
@@ -266,8 +300,24 @@ console.log("\n4. 訪問の記録");
     pass("記録した訪問がその場で履歴に出る");
   }
 
+  // 履歴が時刻まで出ていること（同じ日に何度も回るので日付だけでは足りない）
+  const historyText = await page.locator("li", { hasText: "夕方に伺って在宅を確認" }).first().innerText();
+  if (!/\d+\/\d+\s+\d{2}:\d{2}/.test(historyText)) {
+    fail(`訪問履歴に時刻が出ていない（${historyText.replace(/\n/g, " ")}）`);
+  } else {
+    pass("訪問履歴が日付＋時刻で出る");
+  }
+
+  // 登録後は選択が外れ、続けて押せないこと
+  if (!(await registerButton.isDisabled().catch(() => false))) {
+    fail("登録後も選択が残っていて、同じ訪問を二重に登録できる");
+  } else {
+    pass("登録すると選択が外れる");
+  }
+
   // 不在も記録できること
   await page.getByRole("button", { name: "不在" }).click();
+  await registerButton.click();
   await page.waitForTimeout(400);
   const after = (await readResidents(page)).find((r) => r.name === "小林 健一");
   if (after?.visits?.[0]?.met !== false) fail("「不在」が記録されていない");
@@ -450,6 +500,204 @@ console.log("\n7. ホームからの導線");
     });
     pass("ホームから町民管理へ入れる");
   }
+  await context.close();
+}
+
+// ===========================================================================
+// 8. 地図をタップしてその場所で追加する
+// ===========================================================================
+console.log("\n8. 地図をタップして追加");
+{
+  /*
+   * 戸別訪問では「この家の人を今その場で登録したい」が起点になる。住所を打つより
+   * 地図を指すほうが早いので、タップした場所の住所を逆引きして追加できる。
+   *
+   * 地図を動かすつもりの誤タップでフォームが開かないよう、いったん仮ピンと
+   * 確認ボタンを挟む形にしてある。ここではその2段階も見る。
+   */
+  const { context, page } = await newSession({
+    dataSeeded: true,
+    persons: [],
+    records: [],
+    schedules: [],
+    todos: [],
+    expenses: [],
+    postDrafts: [],
+    residents: [],
+  });
+  await page.goto(`${origin}/residents/`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "地図で見る" }).click();
+  await page.waitForTimeout(1200);
+
+  const box = await page.locator('[data-testid="resident-map"]').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(200);
+
+  // タップしただけでフォームが開かないこと（誤タップ対策）
+  if (await page.getByLabel("お名前").isVisible().catch(() => false)) {
+    fail("地図をタップしただけで追加フォームが開いてしまう");
+  } else {
+    pass("地図のタップだけでは追加フォームは開かない");
+  }
+
+  await page.waitForTimeout(1000);
+
+  // 逆引きした住所が、日本の住所の並びで出ていること
+  if (!(await page.getByText("福岡県大牟田市検証町1").first().isVisible().catch(() => false))) {
+    fail("タップした場所の住所が出ていない");
+  } else {
+    pass("タップした場所の住所を逆引きして見せる");
+  }
+
+  const addButton = page.getByRole("button", { name: "この場所で町民を追加" });
+  if (!(await addButton.isVisible().catch(() => false))) {
+    fail("「この場所で町民を追加」の導線が出ない");
+  } else {
+    await addButton.click();
+    await page.waitForTimeout(400);
+
+    const prefilled = await page.getByLabel("住所").inputValue();
+    if (prefilled !== "福岡県大牟田市検証町1") {
+      fail(`フォームに逆引きした住所が入っていない（${prefilled}）`);
+    } else {
+      pass("追加フォームに住所が入った状態で開く");
+    }
+
+    await page.getByLabel("お名前").fill("地図から 太郎");
+    await page.getByRole("button", { name: /保存/ }).click();
+    await page.waitForTimeout(1000);
+
+    const added = (await readResidents(page)).find((r) => r.name === "地図から 太郎");
+    if (!added) {
+      fail("地図から追加した町民が保存されていない");
+    } else if (typeof added.latitude !== "number") {
+      fail("地図から追加した町民に座標が入っていない");
+    } else if (Math.abs(added.latitude - 33.035) < 1e-6) {
+      // 住所からの引き直し（モックは 33.0350 を返す）で上書きされていないこと
+      fail("タップした座標ではなく、住所から引き直した座標で保存されている");
+    } else if (added.address !== "福岡県大牟田市検証町1") {
+      fail(`逆引きした住所が保存されていない（${added.address}）`);
+    } else {
+      pass(`タップした場所の座標と住所で登録できる（${added.latitude.toFixed(4)}, ${added.longitude.toFixed(4)}）`);
+    }
+  }
+
+  await context.close();
+}
+
+// ===========================================================================
+// 9. 現在地
+// ===========================================================================
+console.log("\n9. 現在地");
+{
+  // 大牟田市役所から少し離れた場所を現在地として渡す。初期表示の中心
+  // （DEFAULT_CENTER）と同じだと「寄せた」のか「動いていない」のか区別できない
+  const here = { latitude: 33.0250, longitude: 130.4600 };
+  const { context, page } = await newSession(
+    {},
+    { permissions: ["geolocation"], geolocation: here, locale: "ja-JP" }
+  );
+  await page.goto(`${origin}/residents/`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "地図で見る" }).click();
+  await page.waitForTimeout(2000);
+
+  /** 現在地の丸（CURRENT_COLOR = #0aa5ff で塗った circle）が出ているか。 */
+  const dotCount = () =>
+    page.locator('[data-testid="resident-map"] path[fill="#0aa5ff"]').count();
+
+  if ((await dotCount()) === 0) {
+    fail("地図を開いても現在地の点が出ない");
+  } else {
+    pass("地図を開くと現在地が点で出る");
+  }
+
+  /*
+   * 現在地を中心に寄せたか。地図の中心を覗く口は用意していないので、
+   * 現在地の点が地図の枠のほぼ中央に描かれていることで見る。
+   */
+  const box = await page.locator('[data-testid="resident-map"]').boundingBox();
+  const centerGap = async () => {
+    const dot = await page.locator('[data-testid="resident-map"] path[fill="#0aa5ff"]').first().boundingBox();
+    if (!dot) return null;
+    return {
+      x: Math.abs(dot.x + dot.width / 2 - (box.x + box.width / 2)),
+      y: Math.abs(dot.y + dot.height / 2 - (box.y + box.height / 2)),
+    };
+  };
+
+  const gap = await centerGap();
+  if (!gap) {
+    fail("現在地の点の位置を取れない");
+  } else if (gap.x > 24 || gap.y > 24) {
+    fail(`現在地に寄せていない（中心から x:${Math.round(gap.x)}px y:${Math.round(gap.y)}px ずれている）`);
+  } else {
+    pass("現在地を中心に寄せる");
+  }
+
+  // ボタンで戻れること。地図をドラッグして現在地を画面外へ追い出してから押す
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 300, box.y + box.height / 2 - 300, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+
+  const locateButton = page.getByRole("button", { name: "現在地へ移動" });
+  if (!(await locateButton.isVisible().catch(() => false))) {
+    fail("現在地ボタンが無い");
+  } else {
+    await locateButton.click();
+    await page.waitForTimeout(1000);
+    const back = await centerGap();
+    if (!back) {
+      fail("現在地ボタンを押しても現在地が出てこない");
+    } else if (back.x > 24 || back.y > 24) {
+      fail("現在地ボタンを押しても現在地へ戻らない");
+    } else {
+      pass("動かした後でも現在地ボタンで戻れる");
+    }
+  }
+
+  // 現在地の丸を押しても、その場所での追加（地図のclick）が塞がれないこと
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(1200);
+  if (!(await page.getByRole("button", { name: "この場所で町民を追加" }).isVisible().catch(() => false))) {
+    fail("現在地の丸の上をタップすると、その場所で追加できない");
+  } else {
+    pass("現在地の丸の上でも地図のタップは効く");
+  }
+
+  await context.close();
+}
+
+// ===========================================================================
+// 10. 位置情報を断られたとき
+// ===========================================================================
+console.log("\n10. 位置情報を断られたとき");
+{
+  // permissions を渡さない = 拒否。自動取得が失敗しても画面は普通に使えること
+  const { context, page } = await newSession();
+  await page.goto(`${origin}/residents/`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "地図で見る" }).click();
+  await page.waitForTimeout(1500);
+
+  if (await page.getByText("許可されていません", { exact: false }).first().isVisible().catch(() => false)) {
+    fail("開いただけで位置情報のエラーを出している（自動取得の失敗は黙るべき）");
+  } else {
+    pass("位置情報が使えなくても、開いた時点では何も言わない");
+  }
+
+  const pins = await page.locator('[data-testid="resident-map"] path[stroke="#ffffff"]').count();
+  if (pins === 0) fail("位置情報が使えないと町民のピンまで出なくなる");
+  else pass("位置情報が使えなくても町民のピンは出る");
+
+  await page.getByRole("button", { name: "現在地へ移動" }).click();
+  await page.waitForTimeout(800);
+  if (!(await page.getByText("許可されていません", { exact: false }).first().isVisible().catch(() => false))) {
+    fail("現在地ボタンを押しても、取れない理由が出ない");
+  } else {
+    pass("現在地ボタンを押したときは理由を知らせる");
+  }
+
   await context.close();
 }
 

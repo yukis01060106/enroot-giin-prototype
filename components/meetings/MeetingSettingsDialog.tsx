@@ -46,10 +46,10 @@ export function MeetingSettingsDialog({
       title="会議設定"
       footer={
         <>
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
-          <button onClick={save} className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white">
+          <button onClick={save} className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white">
             保存
           </button>
         </>
@@ -61,7 +61,7 @@ export function MeetingSettingsDialog({
           <button
             onClick={() => setLocalProvider("google_meet")}
             className={`flex-1 rounded-input border-2 py-2 text-sm font-semibold ${
-              localProvider === "google_meet" ? "border-brand-green bg-brand-green/10" : "border-neutral-gray"
+              localProvider === "google_meet" ? "border-primary-blue bg-blue-weak" : "border-line-strong"
             }`}
           >
             Google Meet
@@ -69,7 +69,7 @@ export function MeetingSettingsDialog({
           <button
             onClick={() => setLocalProvider("zoom")}
             className={`flex-1 rounded-input border-2 py-2 text-sm font-semibold ${
-              localProvider === "zoom" ? "border-brand-green bg-brand-green/10" : "border-neutral-gray"
+              localProvider === "zoom" ? "border-primary-blue bg-blue-weak" : "border-line-strong"
             }`}
           >
             Zoom
@@ -84,7 +84,7 @@ export function MeetingSettingsDialog({
               key={d}
               onClick={() => setLocalDuration(d)}
               className={`flex-1 rounded-input border-2 py-2 text-sm font-semibold ${
-                localDuration === d ? "border-brand-green bg-brand-green/10" : "border-neutral-gray"
+                localDuration === d ? "border-primary-blue bg-blue-weak" : "border-line-strong"
               }`}
             >
               {d}分

@@ -85,7 +85,7 @@ for (const width of [375, 1280]) {
       "enroot-app-storage",
       JSON.stringify({
         // ログインが要るようになったので、認証済みの状態から始める
-        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true },
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, sessionStartedAt: new Date().toISOString(), privacyNoticeAcknowledged: true },
         version: 1,
       })
     );
@@ -120,9 +120,9 @@ for (const width of [375, 1280]) {
   if (!seen.homeLink) {
     fail(`${width}px: ホームへ戻るリンクが無い`);
   }
-  // 他画面と同じ背景（scaffold-bg #edeff3）であること。組み込みは白。
-  if (seen.bg !== "rgb(237, 239, 243)") {
-    fail(`${width}px: 背景が他画面と違う（${seen.bg}／期待 rgb(237, 239, 243)）`);
+  // 他画面と同じ背景（scaffold-bg #f4f6f9）であること。組み込みは白。
+  if (seen.bg !== "rgb(244, 246, 249)") {
+    fail(`${width}px: 背景が他画面と違う（${seen.bg}／期待 rgb(244, 246, 249)）`);
   }
   if (seen.overflow > 0) {
     fail(`${width}px: 横スクロールが出ている（${seen.overflow}px）`);

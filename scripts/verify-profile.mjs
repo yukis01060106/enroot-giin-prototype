@@ -101,7 +101,7 @@ await context.addInitScript(() => {
         hasOpenedHome: true,
         // ログインが要るようになったので、認証済みの状態から始める
         isAuthenticated: true,
-        autoLogoutMinutes: null,
+        sessionStartedAt: new Date().toISOString(),
         privacyNoticeAcknowledged: true,
         profile: {
           displayName: "山田太郎",

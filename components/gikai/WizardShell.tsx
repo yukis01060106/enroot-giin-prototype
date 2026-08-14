@@ -42,7 +42,7 @@ export function WizardShell({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="no-print flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="no-print flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push(backHref)} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -55,7 +55,7 @@ export function WizardShell({
         </p>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-gray">
           <div
-            className="h-full rounded-full bg-brand-green transition-all"
+            className="h-full rounded-full bg-primary-blue transition-all"
             style={{ width: `${((step + 1) / stepTitles.length) * 100}%` }}
           />
         </div>
@@ -76,7 +76,7 @@ export function WizardShell({
         <div className="mt-4">
           {processing ? (
             <div className="no-print flex justify-center py-8">
-              <Loader2 size={28} className="animate-spin text-brand-green" />
+              <Loader2 size={28} className="animate-spin text-primary-blue" />
             </div>
           ) : (
             children
@@ -88,7 +88,7 @@ export function WizardShell({
         {step > 0 && !processing && (
           <button
             onClick={onBack}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+            className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
           >
             戻る
           </button>
@@ -96,7 +96,7 @@ export function WizardShell({
         <button
           onClick={onNext}
           disabled={processing || !canAdvance}
-          className="h-tap-target flex-[2] rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="h-tap-target flex-[2] rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           {isLastStep ? "完了" : "次へ"}
         </button>

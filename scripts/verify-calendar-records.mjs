@@ -79,7 +79,7 @@ async function newSession(stateOverrides = {}) {
         onboardingComplete: true,
         hasOpenedHome: true,
         isAuthenticated: true,
-        autoLogoutMinutes: null,
+        sessionStartedAt: new Date().toISOString(),
         privacyNoticeAcknowledged: true,
         ...stateOverrides,
       },

@@ -84,7 +84,7 @@ export default function InspectionReportPage() {
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               placeholder="例：〇〇市 子育て支援センター"
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
           <div>
@@ -94,7 +94,7 @@ export default function InspectionReportPage() {
               onChange={(e) => setPurpose(e.target.value)}
               placeholder="例：子育て支援施策の先進事例調査"
               rows={2}
-              className="w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
         </div>
@@ -115,7 +115,7 @@ export default function InspectionReportPage() {
                     key={r.id}
                     onClick={() => toggleRecord(r.id)}
                     className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                      selected ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                      selected ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                     }`}
                   >
                     {label}
@@ -143,7 +143,7 @@ export default function InspectionReportPage() {
           <div className="no-print flex gap-2">
             <button
               onClick={() => window.print()}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               PDF出力
             </button>
@@ -154,7 +154,7 @@ export default function InspectionReportPage() {
                 if (await copyToClipboard(report)) showToast("テキストをコピーしました");
                 else showToast("コピーできませんでした。お手数ですが印刷をご利用ください");
               }}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               テキストをコピー
             </button>

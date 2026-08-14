@@ -55,11 +55,17 @@ export function AddScheduleDialog({
   onOpenChange,
   selectedDay,
   editingSchedule,
+  initialStartTime,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedDay: Date;
   editingSchedule?: ScheduleModel | null;
+  /**
+   * 新規追加時の開始時刻（"09:00"）。タイムスケジュールの空いている枠を
+   * 押して追加するとき、押した時刻から始まっていてほしいため。
+   */
+  initialStartTime?: string;
 }) {
   const addSchedule = useAppStore((s) => s.addSchedule);
   const updateSchedule = useAppStore((s) => s.updateSchedule);
@@ -83,7 +89,7 @@ export function AddScheduleDialog({
   function reset() {
     setTitle("");
     setLocation("");
-    const s = roundedNow();
+    const s = initialStartTime ?? roundedNow();
     setStartTime(s);
     setEndTime(fromMinutes(toMinutes(s) + 60));
     setScheduleType(null);
@@ -163,7 +169,9 @@ export function AddScheduleDialog({
       return;
     }
 
-    addSchedule({
+    // 作られた予定をそのままGoogleへ渡す。以前は同じ内容の入れ物を id:"pending" で
+    // 組み直していたが、addSchedule が実体を返すので二重に作る必要がない。
+    const created = addSchedule({
       title: title.trim(),
       location: location.trim() || undefined,
       startAt,
@@ -171,13 +179,7 @@ export function AddScheduleDialog({
       scheduleType: scheduleType ?? undefined,
     });
     if (googleCalendarService.isConnected()) {
-      void googleCalendarService.pushEvent({
-        id: "pending",
-        title: title.trim(),
-        location: location.trim() || undefined,
-        startAt,
-        endAt,
-      });
+      void googleCalendarService.pushEvent(created);
     }
     reset();
     onOpenChange(false);
@@ -210,13 +212,13 @@ export function AddScheduleDialog({
                 削除
               </button>
             ))}
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
           <button
             onClick={handleSave}
             disabled={!title.trim()}
-            className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white disabled:opacity-40"
+            className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white disabled:opacity-40"
           >
             保存
           </button>
@@ -228,7 +230,7 @@ export function AddScheduleDialog({
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="予定名"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
 
       <div>
@@ -256,8 +258,8 @@ export function AddScheduleDialog({
               }}
               className={`flex-1 rounded-chip border px-2 py-1.5 text-sm font-semibold ${
                 scheduleType === opt.value
-                  ? "border-brand-green bg-brand-green/10 text-brand-green"
-                  : "border-neutral-gray text-text-secondary"
+                  ? "border-primary-blue bg-blue-weak text-primary-blue"
+                  : "border-line-strong text-text-secondary"
               }`}
             >
               {opt.label}
@@ -275,13 +277,13 @@ export function AddScheduleDialog({
         value={location}
         onChange={(e) => setLocation(e.target.value)}
         placeholder="場所（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
 
       <div className="flex items-end gap-2">
         <label className="flex-1">
           <span className="mb-1 block text-xs text-text-secondary">開始</span>
-          <div className="flex h-11 items-center gap-1.5 rounded-input bg-neutral-gray px-2.5">
+          <div className="flex h-11 items-center gap-1.5 rounded-input border border-line-strong bg-white px-2.5">
             <Clock size={16} className="text-primary-blue" />
             <input
               type="time"
@@ -300,7 +302,7 @@ export function AddScheduleDialog({
         <span className="pb-3 text-text-secondary">→</span>
         <label className="flex-1">
           <span className="mb-1 block text-xs text-text-secondary">終了</span>
-          <div className="flex h-11 items-center gap-1.5 rounded-input bg-neutral-gray px-2.5">
+          <div className="flex h-11 items-center gap-1.5 rounded-input border border-line-strong bg-white px-2.5">
             <Clock size={16} className="text-primary-blue" />
             <input
               type="time"
@@ -321,7 +323,7 @@ export function AddScheduleDialog({
               key={preset.label}
               onClick={() => setEndTime(fromMinutes(toMinutes(startTime) + preset.minutes))}
               className={`rounded-chip border px-3 py-1 text-sm font-semibold ${
-                active ? "border-brand-green bg-brand-green/10 text-brand-green" : "border-neutral-gray text-text-secondary"
+                active ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
               }`}
             >
               {preset.label}

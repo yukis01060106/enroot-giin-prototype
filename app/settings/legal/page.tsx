@@ -53,7 +53,7 @@ export default function LegalPage() {
   const router = useRouter();
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -64,7 +64,7 @@ export default function LegalPage() {
         <div className="mb-4 rounded-card border border-warning/40 bg-warning/10 p-3 text-sm text-text-primary">
           これはプロトタイプ用のサンプル文面です。実際のサービス提供にあたっては、法務確認済みの正式な利用規約・プライバシーポリシーに差し替えてください。
         </div>
-        <h2 className="mb-3 text-lg font-bold">利用規約</h2>
+        <h2 className="mb-3 sec-title">利用規約</h2>
         <div className="flex flex-col gap-5">
           {sections.map((s) => (
             <section key={s.title}>
@@ -74,7 +74,7 @@ export default function LegalPage() {
           ))}
         </div>
 
-        <h2 className="mb-3 mt-8 text-lg font-bold">プライバシーポリシー</h2>
+        <h2 className="mb-3 mt-8 sec-title">プライバシーポリシー</h2>
         <div className="flex flex-col gap-5">
           {privacySections.map((s) => (
             <section key={s.title}>

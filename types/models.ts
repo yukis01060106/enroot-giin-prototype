@@ -4,8 +4,27 @@
  * snake_case⇄camelCaseの変換層を別途設けるまでは、UIコードは常にこの形を見る）。
  */
 
+/**
+ * 行の所有者（userId）について。
+ *
+ * 業務データのモデルはすべて `userId` を必須で持つ。Supabase の RLS は
+ * 「行の user_id とログイン中のユーザーが一致するか」で読み書きを判定するため、
+ * テーブルを作る前にデータモデル側がこの列を持っていないと、あとから全行を
+ * 埋め直す作業が必要になる（doc/review-2026-08-06.md のレビュー 2-4）。
+ *
+ * 値は store/appStore.ts の currentUserId から付与する。今はモックの端末内
+ * 識別子だが、形（UUID）はそろえてあるので Supabase 移行時に置き換わるのは
+ * 発行元だけで済む。
+ *
+ * **読み取り側では userId で絞り込まない。** 1端末1ユーザーが前提で、
+ * 絞り込みは本番の RLS がサーバー側で行う仕事。ここで自前のフィルタを重ねると
+ * 同じ判定をクライアントとサーバーの2か所で管理することになり、食い違ったときに
+ * 「データはあるのに見えない」という追いにくい壊れ方をする。
+ */
+
 export interface PersonModel {
   id: string;
+  userId: string;
   name: string;
   organization?: string;
   title?: string;
@@ -23,6 +42,7 @@ export type ScheduleSpecialType = "election_day" | "public_notice_day";
 
 export interface ScheduleModel {
   id: string;
+  userId: string;
   title: string;
   location?: string;
   startAt: string;
@@ -36,12 +56,53 @@ export type TodoPriority = "high" | "medium" | "low";
 
 export interface TodoModel {
   id: string;
+  userId: string;
   title: string;
+  /**
+   * 内容（任意）。一覧はタイトルだけを出し、こちらは編集画面で読む。
+   * 「誰に何を確認するか」「前回どこまで話したか」といった、一覧に並べると
+   * 邪魔だが、着手するときには手元にほしい類のメモが入る。
+   */
+  description?: string;
   dueDate?: string;
   isCompleted: boolean;
   /** 完了にした日時（完了済み一覧の月別グルーピングに使う）。未完了はundefined。 */
   completedAt?: string;
   priority: TodoPriority;
+}
+
+/**
+ * メモ。日付に紐付く短い覚え書き。
+ *
+ * 「記録」（RecordModel）とは分ける。あちらは音声・写真から起こしてAIが
+ * 相談／質問ネタ等へ分類する入口で、こちらは議員が自分の言葉で書いて
+ * あとから読み返すだけのもの。混ぜると、ただ書き留めたい一行が
+ * カテゴリ選択と対応状況を持つ相談記録として一覧に並んでしまう。
+ *
+ * date は「その日のこと」を表す日付（YYYY-MM-DD）。時刻を持たないので
+ * カレンダーのタイムスケジュールには載せず、日付ごとの帯に出す。
+ */
+export interface MemoModel {
+  id: string;
+  userId: string;
+  /** 本文。1行目を一覧の見出しとして扱うため、タイトルは別に持たない。 */
+  content: string;
+  /** 紐付く日付（YYYY-MM-DD）。 */
+  date: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** メモの1行目。一覧の見出しに使う（空行は飛ばす）。 */
+export function memoHeadline(memo: MemoModel): string {
+  return memo.content.split("\n").find((line) => line.trim().length > 0)?.trim() ?? "";
+}
+
+/** メモの2行目以降。一覧で見出しの下に添える。 */
+export function memoBody(memo: MemoModel): string {
+  const lines = memo.content.split("\n");
+  const headIndex = lines.findIndex((line) => line.trim().length > 0);
+  return lines.slice(headIndex + 1).join("\n").trim();
 }
 
 /**
@@ -93,6 +154,7 @@ export type ExpenseCategory = string;
 
 export interface ExpenseModel {
   id: string;
+  userId: string;
   category: string;
   amount: number;
   store?: string;
@@ -122,6 +184,7 @@ export const recordCategoryLabels: Record<RecordCategory, string> = {
 
 export interface RecordModel {
   id: string;
+  userId: string;
   content: string;
   categories: RecordCategory[];
   aiConfidence?: number;
@@ -164,6 +227,7 @@ export const residentSupportColors: Record<ResidentSupportLevel, string> = {
 /** 訪問の結果。1回の戸別訪問につき1件記録する。 */
 export interface ResidentVisitModel {
   id: string;
+  userId: string;
   /** 訪問日（ISO 8601）。 */
   visitedAt: string;
   /** 会えたかどうか。不在なら再訪の判断材料になる。 */
@@ -173,6 +237,7 @@ export interface ResidentVisitModel {
 
 export interface ResidentModel {
   id: string;
+  userId: string;
   name: string;
   address?: string;
   /** 住所から求めた緯度経度。取得できなかった場合は地図に出さない。 */
@@ -189,7 +254,8 @@ export interface UserProfileModel {
   displayName: string;
   honorific: string;
   councilName: string;
-  termYears: number;
+  /** 議員歴（年目）。任意項目で、未入力なら undefined。 */
+  termYears?: number;
   briefingTime: string;
   briefingEnabled: boolean;
   notifyReminder: boolean;
@@ -262,8 +328,24 @@ export function fullNameWithHonorific(profile: UserProfileModel): string {
   return `${profile.displayName}${profile.honorific}`;
 }
 
+/**
+ * 入力欄の文字列を議員歴に変換する。任意項目なので、空欄や数字でない入力は
+ * 「未入力」（undefined）として扱い、保存を止めない。
+ */
+export function parseTermYears(input: string): number | undefined {
+  const years = Number(input.trim());
+  if (input.trim() === "" || !Number.isFinite(years) || years < 0) return undefined;
+  return Math.floor(years);
+}
+
+/** 議員歴の表示用ラベル。未入力なら「未設定」。 */
+export function termYearsLabel(termYears: number | undefined): string {
+  return termYears === undefined ? "未設定" : `${termYears}年目`;
+}
+
 export interface PostDraftModel {
   id: string;
+  userId: string;
   /** Facebook向けの文面。 */
   content: string;
   /** LINE公式向けの文面（プラットフォームごとにトーンを変えて生成する）。未指定ならFacebook向けと同じ。 */
@@ -277,6 +359,7 @@ export type BenchmarkPlatform = (typeof benchmarkPlatforms)[number];
 
 export interface BenchmarkAccountModel {
   id: string;
+  userId: string;
   name: string;
   platform: string;
   handle?: string;
@@ -293,6 +376,7 @@ export type GikaiTemplateType = keyof typeof gikaiTemplateTypes;
 
 export interface GikaiTemplateModel {
   id: string;
+  userId: string;
   templateType: string;
   templateName: string;
   councilName?: string;
@@ -319,8 +403,22 @@ export interface SecretaryPendingContactReminder {
 }
 
 /** AI秘書チャットのメッセージ。期限切れToDoやそろそろ連絡の確認チップを
- * メッセージに紐付けて保持するため、通常のChatMessageModelを拡張する。 */
+ * メッセージに紐付けて保持するため、通常のChatMessageModelを拡張する。
+ *
+ * userId は ChatMessageModel 側には足していない。あちらはAIへ渡す会話履歴の
+ * 形（role と content の並び）であり、行の所有者という概念を持たない。 */
 export interface SecretaryMessageModel extends ChatMessageModel {
+  userId: string;
   pendingCheckins?: SecretaryPendingCheckin[];
   pendingContactReminders?: SecretaryPendingContactReminder[];
 }
+
+/**
+ * 秘書チャットの画面から渡すメッセージの形。userId だけ省略できる。
+ *
+ * 会話は秘書画面のあちこちで作られる（挨拶・確認・返信・クイックメニューで
+ * 計8か所）。そのすべてに userId を書かせると、行の所有者を決める責任が
+ * 画面側へ散る。ストアの setSecretaryMessages が受け取った時点で押すことにして、
+ * 画面は content と role だけを書く。
+ */
+export type SecretaryMessageDraft = Omit<SecretaryMessageModel, "userId"> & { userId?: string };

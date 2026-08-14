@@ -34,7 +34,7 @@ export function PersonTile({
         <a
           href={`tel:${person.phone}`}
           aria-label="電話"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-green/10 text-brand-green"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-weak text-primary-blue"
         >
           <Phone size={18} />
         </a>

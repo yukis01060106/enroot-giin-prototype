@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { EyeOff } from "lucide-react";
+import { DETERRENCE_ENABLED } from "@/lib/deterrence";
 import { showToast } from "@/lib/notReady";
 
 /**
@@ -22,11 +23,20 @@ import { showToast } from "@/lib/notReady";
  *   2. 右クリック（コンテキストメニュー）を止める
  *   3. コピーを止める。ただし入力欄の中は除く
  *   4. PrintScreen キーでクリップボードを上書きし、警告を出す
+ *
+ * まとめて lib/deterrence.ts の DETERRENCE_ENABLED で切れるようにしてある。
+ * 現在は false（停止中）。CSS側もここから <html> に .deterrence-on を付けて
+ * 効かせているので、このフラグ1つで両方止まる。
  */
 export function ScreenshotDeterrence() {
   const [masked, setMasked] = useState(false);
 
   useEffect(() => {
+    if (!DETERRENCE_ENABLED) return;
+
+    // CSS側（globals.css の抑止策の節）はこの目印が付いているときだけ効く
+    document.documentElement.classList.add("deterrence-on");
+
     /*
      * アプリ切替時のプレビュー（iOSのApp Switcher、Androidの最近のアプリ）や、
      * 画面キャプチャツールを起動した瞬間の描画に、住民の情報が残らないようにする。
@@ -95,6 +105,7 @@ export function ScreenshotDeterrence() {
     document.addEventListener("keyup", onKeyUp);
 
     return () => {
+      document.documentElement.classList.remove("deterrence-on");
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", hide);
       window.removeEventListener("focus", show);
@@ -115,7 +126,7 @@ export function ScreenshotDeterrence() {
        * ブラウザ（Firefox・Safari）があるため。付けないと、報告書を印刷したときに
        * 書類ではなくこの目隠しが1枚印刷される。
        */
-      className="no-print fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-gradient-primary text-white"
+      className="no-print fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-primary-blue text-white"
     >
       <EyeOff size={40} />
       <p className="text-lg font-bold">En Root</p>

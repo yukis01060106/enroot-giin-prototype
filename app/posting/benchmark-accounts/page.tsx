@@ -17,7 +17,7 @@ export default function BenchmarkAccountsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/posting")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -61,7 +61,7 @@ export default function BenchmarkAccountsPage() {
 
         <button
           onClick={() => setDialogOpen(true)}
-          className="h-tap-target rounded-input bg-brand-green font-bold text-white"
+          className="h-tap-target rounded-input bg-primary-blue font-bold text-white"
         >
           アカウントを追加
         </button>
@@ -75,7 +75,7 @@ export default function BenchmarkAccountsPage() {
         title="アカウントを削除"
         footer={
           <>
-            <button onClick={() => setDeleteTarget(null)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setDeleteTarget(null)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -127,10 +127,10 @@ function AddBenchmarkDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       title="ベンチマークアカウントを追加"
       footer={
         <>
-          <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+          <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
             キャンセル
           </button>
-          <button onClick={save} className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white">
+          <button onClick={save} className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white">
             追加
           </button>
         </>
@@ -141,12 +141,12 @@ function AddBenchmarkDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="アカウント名 / 議員名"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <select
         value={platform}
         onChange={(e) => setPlatform(e.target.value)}
-        className="h-tap-target rounded-input bg-neutral-gray px-3"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3"
       >
         {benchmarkPlatforms.map((p) => (
           <option key={p} value={p}>
@@ -158,13 +158,13 @@ function AddBenchmarkDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         value={handle}
         onChange={(e) => setHandle(e.target.value)}
         placeholder="アカウントID（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <input
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="参考にしたい点（任意）"
-        className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
     </Dialog>
   );

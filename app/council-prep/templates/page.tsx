@@ -19,7 +19,7 @@ export default function TemplatesPage() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/council-prep")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -63,7 +63,7 @@ export default function TemplatesPage() {
 
       <button
         onClick={() => setSheetOpen(true)}
-        className="absolute bottom-5 right-5 flex h-14 items-center gap-2 rounded-full bg-brand-green px-5 font-bold text-white shadow-raised"
+        className="absolute bottom-5 right-5 flex h-tap-target items-center gap-2 rounded-input border border-blue-dark bg-primary-blue px-5 text-[17px] font-bold text-white"
       >
         <Plus size={20} />
         新規テンプレート
@@ -77,7 +77,7 @@ export default function TemplatesPage() {
         title="テンプレートを削除"
         footer={
           <>
-            <button onClick={() => setDeleteTarget(null)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setDeleteTarget(null)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -138,7 +138,7 @@ function CreateTemplateSheet({
       }}
     >
       <div className="flex flex-col gap-4 pb-2">
-        <h2 className="text-lg font-bold">新規テンプレート</h2>
+        <h2 className="sec-title">新規テンプレート</h2>
         <div>
           <p className="mb-2 font-semibold">種別</p>
           <div className="flex flex-wrap gap-2">
@@ -147,7 +147,7 @@ function CreateTemplateSheet({
                 key={key}
                 onClick={() => setType(key)}
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  type === key ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+                  type === key ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
                 }`}
               >
                 {label}
@@ -161,7 +161,7 @@ function CreateTemplateSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例：大牟田市議会 標準フォーマット"
-            className="h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
         </div>
         <div>
@@ -171,13 +171,13 @@ function CreateTemplateSheet({
             onChange={(e) => setBody(e.target.value)}
             placeholder="例：件名・要旨・項目の3段構成、提出は開会3日前まで"
             rows={3}
-            className="w-full rounded-input bg-neutral-gray p-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
         </div>
         <button
           onClick={save}
           disabled={!name.trim()}
-          className="h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           保存する
         </button>

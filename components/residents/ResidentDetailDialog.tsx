@@ -4,7 +4,7 @@ import { useState } from "react";
 import { MapPin, Phone, Pencil, UserCheck, UserX } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
-import { formatMD } from "@/lib/formatDate";
+import { formatHM, formatMD } from "@/lib/formatDate";
 import {
   residentSupportColors,
   residentSupportLabels,
@@ -15,7 +15,7 @@ import {
  * 町民の詳細と、戸別訪問の記録。
  *
  * 戸別訪問はその場（玄関先）で数タップだけ入れて次へ進むものなので、
- * 「会えた／不在」を1タップで残せることを優先し、メモは任意にしている。
+ * 「会えた／不在」を選んで登録するだけで済むようにし、メモは任意にしている。
  */
 export function ResidentDetailDialog({
   resident,
@@ -28,9 +28,11 @@ export function ResidentDetailDialog({
 }) {
   const addResidentVisit = useAppStore((s) => s.addResidentVisit);
   const [note, setNote] = useState("");
+  /** 会えた／不在の選択。未選択のうちは登録させない。 */
+  const [met, setMet] = useState<boolean | null>(null);
 
   /*
-   * 対象が変わったらメモを空に戻す。書きかけのまま閉じて次の家を開くと、
+   * 対象が変わったら選択とメモを空に戻す。書きかけのまま閉じて次の家を開くと、
    * 前の人に向けて書いたメモが別の町民の訪問記録として残ってしまう。
    * （このリポジトリで一貫して使っている「前回値との比較」パターン）
    */
@@ -38,12 +40,14 @@ export function ResidentDetailDialog({
   if ((resident?.id ?? null) !== lastResidentId) {
     setLastResidentId(resident?.id ?? null);
     setNote("");
+    setMet(null);
   }
 
-  function record(met: boolean) {
-    if (!resident) return;
+  function record() {
+    if (!resident || met === null) return;
     addResidentVisit(resident.id, { met, note: note.trim() || undefined });
     setNote("");
+    setMet(null);
   }
 
   return (
@@ -52,7 +56,7 @@ export function ResidentDetailDialog({
       onOpenChange={onOpenChange}
       title={resident?.name ?? ""}
       footer={
-        <button onClick={() => onOpenChange(false)} className="px-3 py-2 text-text-secondary">
+        <button onClick={() => onOpenChange(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
           閉じる
         </button>
       }
@@ -87,7 +91,7 @@ export function ResidentDetailDialog({
               {resident.phone}
             </p>
           )}
-          {resident.memo && <p className="rounded-input bg-neutral-gray p-3 text-sm leading-relaxed">{resident.memo}</p>}
+          {resident.memo && <p className="rounded-input border border-line-strong bg-white p-3 text-sm leading-relaxed">{resident.memo}</p>}
 
           <div>
             <p className="mb-1.5 font-bold">訪問を記録する</p>
@@ -96,24 +100,42 @@ export function ResidentDetailDialog({
               onChange={(e) => setNote(e.target.value)}
               placeholder="ひとことメモ（任意）"
               aria-label="訪問のメモ"
-              className="mb-2 h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="mb-2 h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
-            <div className="flex gap-2">
+            <div className="mb-2 flex gap-2">
               <button
-                onClick={() => record(true)}
-                className="flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input bg-brand-green font-semibold text-white"
+                onClick={() => setMet(true)}
+                aria-pressed={met === true}
+                className={`flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input font-semibold ${
+                  met === true
+                    ? "bg-primary-blue text-white"
+                    : "border border-line-strong bg-white text-text-secondary"
+                }`}
               >
                 <UserCheck size={18} />
                 会えた
               </button>
               <button
-                onClick={() => record(false)}
-                className="flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input border border-neutral-gray font-semibold text-text-secondary"
+                onClick={() => setMet(false)}
+                aria-pressed={met === false}
+                className={`flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input font-semibold ${
+                  met === false
+                    ? "bg-primary-blue text-white"
+                    : "border border-line-strong bg-white text-text-secondary"
+                }`}
               >
                 <UserX size={18} />
                 不在
               </button>
             </div>
+            {/* 選ばないと何を登録するのか決まらないので、未選択のうちは押せなくしている */}
+            <button
+              onClick={record}
+              disabled={met === null}
+              className="h-tap-target w-full rounded-input bg-primary-blue font-bold text-white disabled:bg-line-strong disabled:text-text-secondary"
+            >
+              登録
+            </button>
           </div>
 
           <div>
@@ -123,8 +145,12 @@ export function ResidentDetailDialog({
             ) : (
               <ul className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
                 {resident.visits.map((v) => (
-                  <li key={v.id} className="rounded-input bg-neutral-gray px-3 py-2 text-sm">
-                    <span className="font-semibold">{formatMD(new Date(v.visitedAt))}</span>
+                  <li key={v.id} className="rounded-input border border-line-strong bg-white px-3 py-2 text-sm">
+                    {/* 同じ家を1日に何度も回るので、日付だけだと同着の記録を見分けられない */}
+                    <span className="font-semibold">
+                      {formatMD(new Date(v.visitedAt))} {formatHM(new Date(v.visitedAt))}
+                    </span>
+                    {/* 会えた/不在は操作ではなく結果の良し悪しなので、UIクロームの青ではなく緑で示す */}
                     <span className={v.met ? "ml-2 text-brand-green" : "ml-2 text-text-secondary"}>
                       {v.met ? "会えた" : "不在"}
                     </span>

@@ -22,7 +22,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -36,7 +36,7 @@ export default function NotificationsPage() {
           <>
             {overdueTodos.length > 0 && (
               <>
-                <h2 className="mb-2 text-lg font-bold text-error">期限切れのやること</h2>
+                <h2 className="mb-2 sec-title text-error">期限切れのやること</h2>
                 <div className="mb-6 grid gap-2 sm:grid-cols-2">
                   {overdueTodos.map((t) => (
                     <button
@@ -61,7 +61,7 @@ export default function NotificationsPage() {
 
             {reminderPersons.length > 0 && (
               <>
-                <h2 className="mb-2 text-lg font-bold">そろそろ連絡</h2>
+                <h2 className="mb-2 sec-title">そろそろ連絡</h2>
                 <div className="mb-6 grid gap-2 sm:grid-cols-2">
                   {reminderPersons.map((p) => (
                     <button
@@ -82,7 +82,7 @@ export default function NotificationsPage() {
 
             {todaySchedules.length > 0 && (
               <>
-                <h2 className="mb-2 text-lg font-bold">本日のご予定</h2>
+                <h2 className="mb-2 sec-title">本日のご予定</h2>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {todaySchedules.map((s) => (
                     <button

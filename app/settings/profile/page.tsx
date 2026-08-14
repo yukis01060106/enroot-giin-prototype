@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ArrowLeft, Camera, MinusCircle, PlusCircle, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
 import { resolveMunicipality } from "@/lib/postingAiService";
-import { genders, genderLabels, type Gender } from "@/types/models";
+import { genders, genderLabels, parseTermYears, type Gender } from "@/types/models";
 
 export default function ProfileEditPage() {
   const router = useRouter();
@@ -16,7 +16,8 @@ export default function ProfileEditPage() {
 
   const [name, setName] = useState(profile.displayName);
   const [council, setCouncil] = useState(profile.councilName);
-  const [termYears, setTermYears] = useState(profile.termYears);
+  // 任意項目なので空欄を保てるよう、数値ではなく入力欄の文字列そのままで持つ
+  const [termYears, setTermYears] = useState(String(profile.termYears ?? ""));
   const [municipality, setMunicipality] = useState(profile.municipality ?? "");
   const [publicNoticeDay, setPublicNoticeDay] = useState(profile.publicNoticeDay ?? "");
   const [electionDay, setElectionDay] = useState(profile.electionDay ?? "");
@@ -52,7 +53,7 @@ export default function ProfileEditPage() {
       ...p,
       displayName: name.trim(),
       councilName: council.trim(),
-      termYears,
+      termYears: parseTermYears(termYears),
       municipality: municipality.trim() || undefined,
       publicNoticeDay: publicNoticeDay || undefined,
       electionDay: electionDay || undefined,
@@ -66,7 +67,7 @@ export default function ProfileEditPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -82,7 +83,7 @@ export default function ProfileEditPage() {
           <button
             onClick={() => photoInputRef.current?.click()}
             aria-label={photo ? "顔写真を変更" : "顔写真を追加"}
-            className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-neutral-gray bg-white shadow-card"
+            className="relative h-24 w-24 shrink-0 overflow-hidden rounded-card border border-line-strong bg-white shadow-card"
           >
             <input
               ref={photoInputRef}
@@ -100,7 +101,7 @@ export default function ProfileEditPage() {
                 <span className="text-[10px] font-semibold">写真を追加</span>
               </span>
             )}
-            <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-brand-green shadow-card">
+            <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-primary-blue shadow-card">
               <Camera size={13} />
             </span>
           </button>
@@ -108,7 +109,7 @@ export default function ProfileEditPage() {
           {photo && (
             <button
               onClick={() => setPhoto(undefined)}
-              className="flex h-tap-target items-center gap-1.5 rounded-input border border-neutral-gray px-3 text-sm text-text-secondary"
+              className="flex h-tap-target items-center gap-1.5 rounded-input border border-line-strong px-3 text-sm text-text-secondary"
             >
               <Trash2 size={16} />
               削除する
@@ -120,30 +121,39 @@ export default function ProfileEditPage() {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
 
         <p className="mb-2 mt-4 font-bold">議会名</p>
         <input
           value={council}
           onChange={(e) => setCouncil(e.target.value)}
-          className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
 
-        <p className="mb-2 mt-4 font-bold">議員歴</p>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setTermYears((y) => Math.max(0, y - 1))}
-            disabled={termYears <= 0}
-            aria-label="減らす"
-            className="text-primary-blue disabled:opacity-30"
-          >
-            <MinusCircle size={28} />
-          </button>
-          <span>{termYears}年目</span>
-          <button onClick={() => setTermYears((y) => y + 1)} aria-label="増やす" className="text-primary-blue">
-            <PlusCircle size={28} />
-          </button>
+        <label htmlFor="profile-term-years" className="mb-2 mt-4 block font-bold">
+          議員歴（任意）
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="profile-term-years"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={termYears}
+            onChange={(e) => setTermYears(e.target.value)}
+            placeholder="例）3"
+            className="h-tap-target w-24 rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+          />
+          <span>年目</span>
+          {termYears !== "" && (
+            <button
+              onClick={() => setTermYears("")}
+              className="h-tap-target shrink-0 rounded-input border border-line-strong px-3 text-sm text-text-secondary"
+            >
+              クリア
+            </button>
+          )}
         </div>
 
         <p className="mb-1 mt-4 font-bold">誕生日（任意）</p>
@@ -152,12 +162,12 @@ export default function ProfileEditPage() {
             type="date"
             value={birthday}
             onChange={(e) => setBirthday(e.target.value)}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
           {birthday && (
             <button
               onClick={() => setBirthday("")}
-              className="h-tap-target shrink-0 rounded-input border border-neutral-gray px-3 text-sm text-text-secondary"
+              className="h-tap-target shrink-0 rounded-input border border-line-strong px-3 text-sm text-text-secondary"
             >
               クリア
             </button>
@@ -177,8 +187,8 @@ export default function ProfileEditPage() {
                 aria-pressed={selected}
                 className={`h-tap-target rounded-input border text-base transition-colors ${
                   selected
-                    ? "border-brand-green bg-brand-green/12 font-bold text-brand-green"
-                    : "border-neutral-gray bg-white text-text-primary"
+                    ? "border-primary-blue bg-blue-weak font-bold text-primary-blue"
+                    : "border-line-strong bg-white text-text-primary"
                 }`}
               >
                 {genderLabels[g]}
@@ -195,7 +205,7 @@ export default function ProfileEditPage() {
           value={municipality}
           onChange={(e) => setMunicipality(e.target.value)}
           placeholder={resolveMunicipality({ councilName: council }) ?? "例）大牟田市"}
-          className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
 
         <p className="mb-1 mt-4 font-bold">公示日・告示日（任意）</p>
@@ -208,12 +218,12 @@ export default function ProfileEditPage() {
             aria-label="公示日・告示日"
             value={publicNoticeDay}
             onChange={(e) => setPublicNoticeDay(e.target.value)}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
           {publicNoticeDay && (
             <button
               onClick={() => setPublicNoticeDay("")}
-              className="h-tap-target shrink-0 rounded-input border border-neutral-gray px-3 text-sm text-text-secondary"
+              className="h-tap-target shrink-0 rounded-input border border-line-strong px-3 text-sm text-text-secondary"
             >
               クリア
             </button>
@@ -230,12 +240,12 @@ export default function ProfileEditPage() {
             aria-label="投票日"
             value={electionDay}
             onChange={(e) => setElectionDay(e.target.value)}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+            className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
           />
           {electionDay && (
             <button
               onClick={() => setElectionDay("")}
-              className="h-tap-target shrink-0 rounded-input border border-neutral-gray px-3 text-sm text-text-secondary"
+              className="h-tap-target shrink-0 rounded-input border border-line-strong px-3 text-sm text-text-secondary"
             >
               クリア
             </button>
@@ -245,7 +255,7 @@ export default function ProfileEditPage() {
         <button
           onClick={save}
           disabled={!canSave}
-          className="mt-6 h-tap-target w-full rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="mt-6 h-tap-target w-full rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           保存する
         </button>

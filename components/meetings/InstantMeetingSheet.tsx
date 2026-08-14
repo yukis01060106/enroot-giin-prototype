@@ -39,8 +39,8 @@ export function InstantMeetingSheet({ open, onOpenChange }: { open: boolean; onO
     >
       <div className="flex flex-col gap-4 pb-2">
         <div className="flex items-center gap-2">
-          <Link2 size={20} className="text-brand-green" />
-          <h2 className="text-lg font-bold">会議リンクを発行</h2>
+          <Link2 size={20} className="text-primary-blue" />
+          <h2 className="sec-title">会議リンクを発行</h2>
         </div>
 
         {!created ? (
@@ -49,7 +49,7 @@ export function InstantMeetingSheet({ open, onOpenChange }: { open: boolean; onO
               <button
                 onClick={() => setProvider("google_meet")}
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  provider === "google_meet" ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+                  provider === "google_meet" ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
                 }`}
               >
                 Google Meet（推奨）
@@ -57,7 +57,7 @@ export function InstantMeetingSheet({ open, onOpenChange }: { open: boolean; onO
               <button
                 onClick={() => setProvider("zoom")}
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  provider === "zoom" ? "bg-brand-green text-white" : "bg-neutral-gray text-text-secondary"
+                  provider === "zoom" ? "bg-primary-blue text-white" : "bg-neutral-gray text-text-secondary"
                 }`}
               >
                 Zoom
@@ -69,34 +69,34 @@ export function InstantMeetingSheet({ open, onOpenChange }: { open: boolean; onO
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="例：クイック会議"
-                className="h-tap-target w-full rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
-            <button onClick={issue} className="h-tap-target rounded-input bg-brand-green font-bold text-white">
+            <button onClick={issue} className="h-tap-target rounded-input bg-primary-blue font-bold text-white">
               リンクを発行
             </button>
           </>
         ) : (
           <>
-            <div className="flex items-center gap-2 text-brand-green">
+            <div className="flex items-center gap-2 text-primary-blue">
               <CheckCircle2 size={20} />
               リンクが発行されました
             </div>
-            <div className="rounded-input bg-neutral-gray p-3 text-primary-blue">{created.meetingUrl}</div>
+            <div className="rounded-input border border-line-strong bg-white p-3 text-primary-blue">{created.meetingUrl}</div>
             <div className="flex gap-2">
               <button
                 onClick={() => {
                   navigator.clipboard?.writeText(created.meetingUrl ?? "");
                   showToast("リンクをコピーしました");
                 }}
-                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold"
+                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-line-strong font-semibold"
               >
                 <Copy size={16} />
                 コピー
               </button>
               <button
                 onClick={() => onOpenChange(false)}
-                className="h-tap-target flex-1 rounded-input bg-brand-green font-bold text-white"
+                className="h-tap-target flex-1 rounded-input bg-primary-blue font-bold text-white"
               >
                 閉じる
               </button>

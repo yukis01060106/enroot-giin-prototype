@@ -47,7 +47,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#1565c0",
     // 起動スプラッシュの地色。アプリの背景色（--raw-scaffold-bg）に合わせて、
     // スプラッシュから初回描画への切り替わりで色が飛ばないようにする。
-    background_color: "#edeff3",
+    background_color: "#f4f6f9",
     icons: [
       {
         src: withBasePath("/icons/icon-192.png"),

@@ -58,3 +58,89 @@ export async function geocodeAddress(address: string): Promise<GeocodeResult | n
     return null;
   }
 }
+
+/** Nominatim が返す住所の内訳。日本で入ってくることのあるキーだけ拾う。 */
+interface NominatimAddress {
+  province?: string;
+  state?: string;
+  city?: string;
+  town?: string;
+  village?: string;
+  county?: string;
+  city_district?: string;
+  suburb?: string;
+  quarter?: string;
+  neighbourhood?: string;
+  hamlet?: string;
+  house_number?: string;
+}
+
+export interface ReverseGeocodeResult {
+  /** 県→市→町→番地の順に組み直した住所。 */
+  address: string;
+}
+
+/**
+ * 座標から住所を求める（逆ジオコーディング）。地図をタップした場所で
+ * 町民を追加するときに使う。
+ *
+ * 住所が組み立てられなければ null を返す（例外は投げない）。名前さえあれば
+ * 登録は成立するので、住所が取れなくても呼び出し側は止めない。
+ */
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number
+): Promise<ReverseGeocodeResult | null> {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
+  const url = new URL("https://nominatim.openstreetmap.org/reverse");
+  url.searchParams.set("lat", String(latitude));
+  url.searchParams.set("lon", String(longitude));
+  url.searchParams.set("format", "jsonv2");
+  // 18 は建物のレベル。これより粗いと番地が落ちて町名までしか返らない
+  url.searchParams.set("zoom", "18");
+  url.searchParams.set("accept-language", "ja");
+
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "X-Requested-With": USER_AGENT_NOTE },
+    });
+    if (!res.ok) return null;
+    const json: unknown = await res.json();
+    const address = formatJapaneseAddress((json as { address?: NominatimAddress } | null)?.address);
+    return address ? { address } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 住所の内訳を日本の住所の並びに組み直す。
+ *
+ * display_name をそのまま使わないのは、「1, 本町, 大牟田市, 福岡県, 836-0843, 日本」の
+ * ように小さい単位から並び、国名や郵便番号まで入ってくるため。議員がそのまま
+ * 台帳に使える形（福岡県大牟田市本町1）にする。
+ */
+function formatJapaneseAddress(address: NominatimAddress | undefined): string | null {
+  if (!address) return null;
+
+  const parts = [
+    address.province ?? address.state,
+    address.city ?? address.town ?? address.village ?? address.county,
+    address.city_district,
+    address.suburb,
+    address.quarter,
+    address.neighbourhood ?? address.hamlet,
+    address.house_number,
+  ];
+
+  // 同じ語が2つの階層に入ることがある（suburb と quarter が両方「本町」など）
+  const seen = new Set<string>();
+  const kept = parts.filter((part): part is string => {
+    if (!part || seen.has(part)) return false;
+    seen.add(part);
+    return true;
+  });
+
+  return kept.length > 0 ? kept.join("") : null;
+}

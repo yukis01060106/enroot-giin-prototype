@@ -90,7 +90,7 @@ export default function ContactScanPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/contacts")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -110,7 +110,7 @@ export default function ContactScanPage() {
             />
             {scanning ? (
               <>
-                <Loader2 size={36} className="animate-spin text-brand-green" />
+                <Loader2 size={36} className="animate-spin text-primary-blue" />
                 <p className="text-lg font-bold">読み取っています…</p>
               </>
             ) : (
@@ -120,7 +120,7 @@ export default function ContactScanPage() {
                 </div>
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+                  className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
                 >
                   <Camera size={20} />
                   撮影する
@@ -131,7 +131,7 @@ export default function ContactScanPage() {
         ) : (
           <div className="flex flex-col gap-4">
             {usedRealOcr ? (
-              <div className="flex items-start gap-2 rounded-input bg-brand-green/10 p-3 text-sm text-brand-green">
+              <div className="flex items-start gap-2 rounded-input bg-blue-weak p-3 text-sm text-primary-blue">
                 <Sparkles size={16} className="mt-0.5 shrink-0" />
                 <span>AIが名刺の文字を読み取り、自動入力しました。これはAIの生成です。最終的な内容はご自身でご確認ください。</span>
               </div>
@@ -145,7 +145,7 @@ export default function ContactScanPage() {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -153,7 +153,7 @@ export default function ContactScanPage() {
               <input
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -161,7 +161,7 @@ export default function ContactScanPage() {
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -169,7 +169,7 @@ export default function ContactScanPage() {
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <div>
@@ -177,13 +177,13 @@ export default function ContactScanPage() {
               <input
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+                className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
               />
             </div>
             <button
               onClick={save}
               disabled={!name.trim()}
-              className="h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+              className="h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
             >
               保存する
             </button>

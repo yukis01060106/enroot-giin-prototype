@@ -98,7 +98,7 @@ await context.addInitScript(
           hasOpenedHome: true,
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
-          autoLogoutMinutes: null,
+          sessionStartedAt: new Date().toISOString(),
           privacyNoticeAcknowledged: true,
           profile: {
             displayName: "山田太郎",
@@ -185,7 +185,7 @@ await page.waitForURL((url) => url.searchParams.has("id"), { timeout: 5000 }).ca
 // --- ToDo -----------------------------------------------------------------
 await page.goto(`${origin}/todo/`, { waitUntil: "networkidle" });
 await page.getByRole("button", { name: "やることを追加する" }).click();
-await page.getByPlaceholder("内容").fill(`${MARK}のToDo`);
+await page.getByPlaceholder("タイトル").fill(`${MARK}のToDo`);
 await page.getByRole("button", { name: "保存", exact: true }).click();
 
 // --- 経費 -----------------------------------------------------------------
@@ -275,7 +275,7 @@ await page.reload({ waitUntil: "networkidle" });
 console.log("\n4. アカウント削除の後は空から始まる");
 
 await page.goto(`${origin}/settings/`, { waitUntil: "networkidle" });
-await page.getByText("アカウント削除").first().click();
+await page.getByRole("button", { name: "アカウントを削除する" }).click();
 
 // 一段目：説明を読んで「削除に進む」
 await page.getByRole("button", { name: "削除に進む" }).click({ timeout: 5000 }).catch(() => {
@@ -357,7 +357,7 @@ await legacyContext.addInitScript(
           hasOpenedHome: true,
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
-          autoLogoutMinutes: null,
+          sessionStartedAt: new Date().toISOString(),
           privacyNoticeAcknowledged: true,
           profile: {
             displayName: "山田太郎",
@@ -451,7 +451,7 @@ await staleContext.addInitScript(
           hasOpenedHome: true,
           // ログインが要るようになったので、認証済みの状態から始める
           isAuthenticated: true,
-          autoLogoutMinutes: null,
+          sessionStartedAt: new Date().toISOString(),
           privacyNoticeAcknowledged: true,
           dataSeeded: true,
           persons: [],
@@ -520,6 +520,199 @@ await stalePage.waitForTimeout(800);
 }
 
 await staleContext.close();
+
+// ===========================================================================
+// 7. v1 → v2 移行で全データに userId が付き、既存データは消えない
+// ===========================================================================
+console.log("\n7. v1→v2 移行で userId が付与される");
+
+/*
+ * Supabase の RLS は「行の user_id とログイン中のユーザーが一致するか」で
+ * 判定するため、全モデルに userId が必要になった。既存ユーザーの保存データは
+ * userId を持たないので、移行時に付ける。
+ *
+ * ここで確かめたいのは2点。
+ *   ・移行で既存データが1件も消えない（前バッチで潰した「業務データが消える」
+ *     の再発を防ぐ。移行処理は一度きりしか走らないので取り返しがつかない）
+ *   ・移行後に作った行も、移行した行と同じ userId を持つ
+ *
+ * weeklyCountsWeekStart を古い週にしておくのは、ハイドレーション直後に
+ * rollWeeklyCounts() の set() を走らせて、移行結果を localStorage へ
+ * 書き戻させるため（persist は state が変わったときにだけ保存する）。
+ */
+const legacyIdContext = await browser.newContext({ viewport: { width: 390, height: 900 } });
+const someTime = new Date(today.getTime() - 3 * 86400000).toISOString();
+
+await legacyIdContext.addInitScript(
+  ({ storageKey, at }) => {
+    if (window.localStorage.getItem("enroot-verify-seeded")) return;
+    window.localStorage.setItem("enroot-verify-seeded", "1");
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        state: {
+          onboardingComplete: true,
+          hasOpenedHome: true,
+          isAuthenticated: true,
+          authEmail: "giin@example.com",
+          sessionStartedAt: new Date().toISOString(),
+          privacyNoticeAcknowledged: true,
+          dataSeeded: true,
+          // v1 の保存データ。userId はどの行にも無い
+          persons: [{ id: "old_p", name: "移行前の名刺", tags: [], createdAt: at }],
+          records: [
+            {
+              id: "old_r",
+              content: "移行前の相談メモ",
+              categories: ["consultation"],
+              tags: [],
+              consultationStatus: "none",
+              createdAt: at,
+            },
+          ],
+          schedules: [{ id: "old_s", title: "移行前の予定", startAt: at }],
+          todos: [{ id: "old_t", title: "移行前のToDo", isCompleted: false, priority: "medium" }],
+          expenses: [{ id: "old_e", category: "交通費", amount: 999, date: at }],
+          postDrafts: [{ id: "old_d", content: "移行前の下書き", createdAt: at }],
+          benchmarkAccounts: [{ id: "old_b", name: "移行前の参考アカウント", platform: "X" }],
+          gikaiTemplates: [
+            { id: "old_g", templateType: "tsukoku_sho", templateName: "移行前の雛形", body: "本文", createdAt: at },
+          ],
+          residents: [
+            {
+              id: "old_res",
+              name: "移行前の町民",
+              supportLevel: "neutral",
+              visits: [{ id: "old_v", visitedAt: at, met: true }],
+              createdAt: at,
+            },
+          ],
+          secretaryMessages: [{ role: "assistant", content: "移行前の会話", createdAt: at }],
+          // v0 由来の退避先も移行対象（dataSeeded:true なので schedules へは合流しない）
+          specialSchedules: [
+            { id: "old_special", title: "移行前の投票日", startAt: at, scheduleType: "election_day" },
+          ],
+          weeklyFacebookCount: 0,
+          weeklyLineCount: 0,
+          weeklyCountsWeekStart: "2020-01-06",
+          profile: {
+            displayName: "山田太郎",
+            honorific: "先生",
+            councilName: "大牟田市議会",
+            termYears: 3,
+            briefingTime: "07:30",
+            briefingEnabled: true,
+            notifyReminder: true,
+            notifyTodoDue: true,
+            notifyNekko: true,
+            reminderDays: 30,
+          },
+        },
+        version: 1,
+      })
+    );
+  },
+  { storageKey: STORAGE_KEY, at: someTime }
+);
+
+const legacyIdPage = await legacyIdContext.newPage();
+legacyIdPage.on("pageerror", (err) => fail(`userId 移行時に画面でエラーが出ている: ${err.message}`));
+
+// 移行後に作った行にも userId が付くことを見るため、ToDoを1件足す
+await legacyIdPage.goto(`${origin}/todo/`, { waitUntil: "networkidle" });
+await legacyIdPage.getByRole("button", { name: "やることを追加する" }).click();
+await legacyIdPage.getByPlaceholder("タイトル").fill("移行後のToDo");
+await legacyIdPage.getByRole("button", { name: "保存", exact: true }).click();
+await legacyIdPage.waitForTimeout(500);
+
+{
+  const migrated = await legacyIdPage.evaluate((storageKey) => {
+    const parsed = JSON.parse(window.localStorage.getItem(storageKey) ?? "{}");
+    const s = parsed?.state ?? {};
+    const keys = [
+      "persons",
+      "records",
+      "schedules",
+      "todos",
+      "expenses",
+      "postDrafts",
+      "benchmarkAccounts",
+      "gikaiTemplates",
+      "residents",
+      "secretaryMessages",
+      "specialSchedules",
+    ];
+    const missing = [];
+    const counts = {};
+    for (const key of keys) {
+      const list = Array.isArray(s[key]) ? s[key] : [];
+      counts[key] = list.length;
+      for (const row of list) {
+        if (!row?.userId) missing.push(`${key}[${row?.id ?? row?.content ?? "?"}]`);
+      }
+    }
+    const visits = (s.residents ?? []).flatMap((r) => r.visits ?? []);
+    for (const v of visits) {
+      if (!v?.userId) missing.push(`residents.visits[${v?.id ?? "?"}]`);
+    }
+    return {
+      version: parsed?.version,
+      currentUserId: s.currentUserId,
+      missing,
+      counts,
+      keptNames: {
+        person: (s.persons ?? []).some((p) => p.name === "移行前の名刺"),
+        record: (s.records ?? []).some((r) => r.content === "移行前の相談メモ"),
+        resident: (s.residents ?? []).some((r) => r.name === "移行前の町民"),
+        visit: visits.some((v) => v.id === "old_v"),
+        special: (s.specialSchedules ?? []).some((x) => x.id === "old_special"),
+      },
+      newTodo: (s.todos ?? []).find((t) => t.title === "移行後のToDo") ?? null,
+    };
+  }, STORAGE_KEY);
+
+  // 最新は v3（v3 で自動ログアウトの設定値と最終操作時刻を落としている）
+  if (migrated.version !== 3) {
+    fail(`persist のバージョンが 3 に上がっていない（現在 ${migrated.version}）`);
+  } else {
+    pass("persist のバージョンが 3 に上がった");
+  }
+
+  if (typeof migrated.currentUserId !== "string" || migrated.currentUserId.length === 0) {
+    fail("currentUserId が発行・永続化されていない");
+  } else {
+    pass(`currentUserId が永続化されている（${migrated.currentUserId}）`);
+  }
+
+  if (migrated.missing.length > 0) {
+    fail(`userId が付いていない行がある: ${migrated.missing.slice(0, 6).join(", ")}（計${migrated.missing.length}件）`);
+  } else {
+    pass("移行後、全モデルの全行に userId が付いている");
+  }
+
+  const lost = Object.entries(migrated.keptNames)
+    .filter(([, kept]) => !kept)
+    .map(([label]) => label);
+  if (lost.length > 0) {
+    fail(`移行で既存データが消えている: ${lost.join(", ")}`);
+  } else {
+    pass("移行で既存データが1件も消えていない");
+  }
+
+  if (!migrated.newTodo) {
+    fail("移行後に追加したToDoが保存されていない");
+  } else if (!migrated.newTodo.userId) {
+    fail("移行後に追加したToDoに userId が付いていない");
+  } else if (migrated.newTodo.userId !== migrated.currentUserId) {
+    fail(
+      `移行後に追加したToDoの userId が currentUserId と違う（${migrated.newTodo.userId} ≠ ${migrated.currentUserId}）`
+    );
+  } else {
+    pass("移行後に作った行も同じ userId を持つ");
+  }
+}
+
+await legacyIdContext.close();
 
 await browser.close();
 server.close();

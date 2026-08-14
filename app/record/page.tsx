@@ -73,7 +73,7 @@ function RecordFlowInner() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -158,7 +158,7 @@ function VoiceStep({ onTranscribed }: { onTranscribed: (text: string) => void })
       </MockDataNotice>
       {transcribing ? (
         <>
-          <Loader2 size={32} className="animate-spin text-brand-green" />
+          <Loader2 size={32} className="animate-spin text-primary-blue" />
           <p className="text-lg font-bold">文字に変換しています…</p>
         </>
       ) : (
@@ -169,7 +169,7 @@ function VoiceStep({ onTranscribed }: { onTranscribed: (text: string) => void })
           <button
             onClick={toggle}
             className={`flex h-32 w-32 items-center justify-center rounded-full transition-transform ${
-              recording ? "scale-110 bg-error" : "bg-brand-green"
+              recording ? "scale-110 bg-error" : "bg-primary-blue"
             }`}
           >
             <Mic size={56} className="text-white" />
@@ -224,7 +224,7 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
       />
       {processing ? (
         <>
-          <Loader2 size={32} className="animate-spin text-brand-green" />
+          <Loader2 size={32} className="animate-spin text-primary-blue" />
           <p className="text-lg font-bold">内容を読み取っています…</p>
         </>
       ) : (
@@ -234,7 +234,7 @@ function PhotoStep({ onCaptured }: { onCaptured: (photoUrl: string, caption: str
           </div>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+            className="flex h-tap-target w-60 items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
           >
             <Camera size={20} />
             撮影する
@@ -259,7 +259,7 @@ function TextStep({ initial, onNext }: { initial: string; onNext: (text: string)
         onChange={(e) => setText(e.target.value)}
         rows={6}
         placeholder="今日あったことを書いてください"
-        className="w-full flex-1 rounded-input border border-neutral-gray bg-white p-3 text-base outline-none focus:ring-2 focus:ring-brand-green"
+        className="w-full flex-1 rounded-input border border-line-strong bg-white p-3 text-base outline-none focus:ring-2 focus:ring-primary-blue"
       />
       <label className="mt-3 flex items-start gap-2 text-sm leading-relaxed">
         <input
@@ -273,7 +273,7 @@ function TextStep({ initial, onNext }: { initial: string; onNext: (text: string)
       <button
         onClick={() => onNext(text)}
         disabled={!text.trim() || !consentGiven}
-        className="mt-3 h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+        className="mt-3 h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
       >
         次へ
       </button>
@@ -318,7 +318,7 @@ function ClassificationStep({
               key={cat}
               onClick={() => onToggle(cat)}
               className={`rounded-input border-2 py-4 text-center font-bold ${
-                isSelected ? "border-brand-green bg-brand-green text-white" : "border-text-secondary bg-white text-text-primary"
+                isSelected ? "border-primary-blue bg-primary-blue text-white" : "border-text-secondary bg-white text-text-primary"
               }`}
             >
               {recordCategoryLabels[cat]}
@@ -335,7 +335,7 @@ function ClassificationStep({
       <button
         onClick={onSave}
         disabled={selected.size === 0}
-        className="mt-4 h-tap-target rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+        className="mt-4 h-tap-target rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
       >
         この内容で保存する
       </button>

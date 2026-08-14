@@ -58,7 +58,7 @@ export default function SearchPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -80,7 +80,7 @@ export default function SearchPage() {
           <>
             {results!.persons.length > 0 && (
               <>
-                <h2 className="py-2 text-lg font-bold">人（{results!.persons.length}件）</h2>
+                <h2 className="py-2 sec-title">人（{results!.persons.length}件）</h2>
                 {results!.persons.map((p) => (
                   <ResultTile
                     key={p.id}
@@ -94,7 +94,7 @@ export default function SearchPage() {
             )}
             {results!.records.length > 0 && (
               <>
-                <h2 className="py-2 text-lg font-bold">記録（{results!.records.length}件）</h2>
+                <h2 className="py-2 sec-title">記録（{results!.records.length}件）</h2>
                 {results!.records.map((r) => (
                   <ResultTile
                     key={r.id}
@@ -107,7 +107,7 @@ export default function SearchPage() {
             )}
             {results!.schedules.length > 0 && (
               <>
-                <h2 className="py-2 text-lg font-bold">予定（{results!.schedules.length}件）</h2>
+                <h2 className="py-2 sec-title">予定（{results!.schedules.length}件）</h2>
                 {results!.schedules.map((s) => (
                   <ResultTile
                     key={s.id}
@@ -121,7 +121,7 @@ export default function SearchPage() {
             )}
             {results!.todos.length > 0 && (
               <>
-                <h2 className="py-2 text-lg font-bold">やること（{results!.todos.length}件）</h2>
+                <h2 className="py-2 sec-title">やること（{results!.todos.length}件）</h2>
                 {results!.todos.map((t) => (
                   <ResultTile key={t.id} icon={SquareCheck} title={t.title} onClick={() => router.push("/todo")} />
                 ))}

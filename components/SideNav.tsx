@@ -6,7 +6,7 @@ import { navItems, isCurrentPath } from "@/components/navItems";
 
 /**
  * PC幅（1024px以上）の左固定サイドバー。BottomNavと同じ4項目・同じ選択判定・
- * 同じ配色（選択中はbrand-green）で、幅によってどちらか一方だけが出る。
+ * 同じ配色（選択中は primary-blue）で、幅によってどちらか一方だけが出る。
  *
  * 1024px未満では常に非表示。スマホ・タブレット縦では従来どおり下部タブが
  * ナビを担い、この幅での見た目は1pxも変えない（verify:narrowで担保）。
@@ -35,7 +35,7 @@ export function SideNav() {
     <nav
       data-testid="side-nav"
       aria-label="メインメニュー"
-      className="no-print hidden w-60 shrink-0 flex-col gap-1 bg-white p-3 shadow-[3px_0_16px_rgba(21,101,192,0.12)] lg:flex"
+      className="no-print hidden w-60 shrink-0 flex-col gap-1 border-r border-line-strong bg-white p-3 lg:flex"
     >
       <p className="mb-2 px-3 pt-3 text-lg font-bold text-primary-blue">En Root</p>
 
@@ -46,11 +46,14 @@ export function SideNav() {
             key={href}
             href={href}
             aria-current={selected ? "page" : undefined}
-            className={`flex h-tap-target items-center gap-3 rounded-input px-3 transition-colors ${
-              selected ? "bg-brand-green/12 font-bold text-brand-green" : "text-text-secondary hover:bg-neutral-gray"
+            /* 下部タブと同じ考え方で、現在地は縁の線と文字色で示す（こちらは左辺） */
+            className={`flex h-tap-target items-center gap-3 rounded-input border-l-[3px] px-3 transition-colors ${
+              selected
+                ? "border-primary-blue bg-blue-weak font-bold text-primary-blue"
+                : "border-transparent text-text-secondary hover:bg-neutral-gray"
             }`}
           >
-            <Icon size={22} className={selected ? "text-brand-green" : "text-text-secondary"} />
+            <Icon size={22} className={selected ? "text-primary-blue" : "text-text-secondary"} />
             <span className="text-base">{label}</span>
           </Link>
         );

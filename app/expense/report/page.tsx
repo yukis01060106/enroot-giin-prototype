@@ -90,7 +90,7 @@ function ExpenseReportInner() {
     <div className="flex h-full flex-col">
       {/* 印刷は機能そのものなので、既定の印刷ブロックを解除する */}
       <PrintAllowed />
-      <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 bg-gradient-primary px-2 text-white">
+      <header className="no-print flex h-14 shrink-0 items-center justify-between gap-2 app-header px-2 text-white">
         <div className="flex min-w-0 items-center gap-2">
           <button onClick={() => router.push("/expense")} aria-label="戻る" className="shrink-0 rounded-full p-2">
             <ArrowLeft size={20} />
@@ -125,7 +125,7 @@ function ExpenseReportInner() {
           <span>{profile.displayName}</span>
         </div>
 
-        <div className="mt-6 rounded-card border border-neutral-gray p-4">
+        <div className="mt-6 rounded-card border border-line-strong p-4">
           <p className="font-bold">合計 {formatYen(total)}</p>
           {Object.keys(byCategory).length > 0 && (
             <div className="mt-2 flex flex-col gap-1 text-sm">
@@ -138,7 +138,7 @@ function ExpenseReportInner() {
             </div>
           )}
           {isProrated && (
-            <div className="mt-3 border-t border-neutral-gray pt-3 text-sm">
+            <div className="mt-3 border-t border-line-strong pt-3 text-sm">
               <div className="flex justify-between font-bold">
                 <span>按分後（{prorationPercent}%）</span>
                 <span>{formatYen(proratedTotal)}</span>
@@ -161,8 +161,8 @@ function ExpenseReportInner() {
                 onClick={() => setProrationPercent(pct)}
                 className={`flex-1 rounded-input border py-2 text-sm font-semibold ${
                   prorationPercent === pct
-                    ? "border-brand-green bg-brand-green/10 text-brand-green"
-                    : "border-neutral-gray bg-white text-text-secondary"
+                    ? "border-primary-blue bg-blue-weak text-primary-blue"
+                    : "border-line-strong bg-white text-text-secondary"
                 }`}
               >
                 {pct}%
@@ -177,7 +177,7 @@ function ExpenseReportInner() {
               max={100}
               value={prorationPercent}
               onChange={(e) => setProrationPercent(Math.min(100, Math.max(0, Number(e.target.value))))}
-              className="h-9 w-20 rounded-input border border-neutral-gray bg-white px-2 text-sm"
+              className="h-9 w-20 rounded-input border border-line-strong bg-white px-2 text-sm"
             />
             <span className="text-sm text-text-secondary">%</span>
           </div>
@@ -186,7 +186,7 @@ function ExpenseReportInner() {
               value={prorationNote}
               onChange={(e) => setProrationNote(e.target.value)}
               placeholder="按分根拠（例: 政務活動用パソコンで使用するため50%）"
-              className="mt-3 h-10 w-full rounded-input border border-neutral-gray bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-brand-green"
+              className="mt-3 h-10 w-full rounded-input border border-line-strong bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-primary-blue"
             />
           )}
         </div>
@@ -202,7 +202,7 @@ function ExpenseReportInner() {
           </thead>
           <tbody>
             {periodExpenses.map((e) => (
-              <tr key={e.id} className="border-b border-neutral-gray">
+              <tr key={e.id} className="border-b border-line-strong">
                 <td className="py-2">{formatMD(new Date(e.date))}</td>
                 <td className="py-2">{e.category}</td>
                 <td className="py-2">

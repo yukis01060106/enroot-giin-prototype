@@ -91,7 +91,7 @@ export default function ExpenseReportPage() {
               key={p}
               onClick={() => setPeriod(p)}
               className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                period === p ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                period === p ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               {p}
@@ -108,7 +108,7 @@ export default function ExpenseReportPage() {
           <div className="no-print flex gap-2">
             <button
               onClick={() => window.print()}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               PDF出力
             </button>
@@ -119,7 +119,7 @@ export default function ExpenseReportPage() {
                 if (await copyToClipboard(report)) showToast("テキストをコピーしました");
                 else showToast("コピーできませんでした。お手数ですが印刷をご利用ください");
               }}
-              className="h-tap-target flex-1 rounded-input border border-neutral-gray font-semibold"
+              className="h-tap-target flex-1 rounded-input border border-line-strong font-semibold"
             >
               テキストをコピー
             </button>

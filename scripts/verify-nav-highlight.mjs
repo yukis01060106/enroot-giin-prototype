@@ -150,7 +150,7 @@ async function newContext(width) {
       "enroot-app-storage",
       JSON.stringify({
         // ログインが要るようになったので、認証済みの状態から始める
-        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, autoLogoutMinutes: null, privacyNoticeAcknowledged: true },
+        state: { onboardingComplete: true, hasOpenedHome: true, isAuthenticated: true, sessionStartedAt: new Date().toISOString(), privacyNoticeAcknowledged: true },
         version: 1,
       })
     );

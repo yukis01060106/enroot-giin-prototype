@@ -2,14 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ChevronRight, Info, Loader2, X, Plus } from "lucide-react";
-import { useAppStore, planLimits, planTierLabels, autoLogoutOptions } from "@/store/appStore";
+import { ChevronRight, Info, Loader2, LogOut, X, Plus } from "lucide-react";
+import { useAppStore, planLimits, planTierLabels } from "@/store/appStore";
 import { googleCalendarService, useGoogleCalendarConnection } from "@/lib/googleCalendarService";
 import { showNotReady, showToast } from "@/lib/notReady";
 import { SettingsSection, SettingsRow } from "@/components/settings/SettingsSection";
 import { PlanUsageBar } from "@/components/settings/PlanUsageBar";
 import { Dialog } from "@/components/ui/Dialog";
-import { expenseCategoryPresets, activeExpenseCategories, type ExpenseCategoryPresetKey } from "@/types/models";
+import {
+  expenseCategoryPresets,
+  activeExpenseCategories,
+  termYearsLabel,
+  type ExpenseCategoryPresetKey,
+} from "@/types/models";
 
 const honorifics = ["先生", "さん"];
 const briefingTimes = ["06:30", "07:00", "07:30", "08:00", "08:30"];
@@ -26,9 +31,6 @@ export default function SettingsPage() {
   const resetAllData = useAppStore((s) => s.resetAllData);
   const logout = useAppStore((s) => s.logout);
   const authEmail = useAppStore((s) => s.authEmail);
-  const autoLogoutMinutes = useAppStore((s) => s.autoLogoutMinutes);
-  const setAutoLogoutMinutes = useAppStore((s) => s.setAutoLogoutMinutes);
-  const [autoLogoutDialogOpen, setAutoLogoutDialogOpen] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   /*
@@ -109,7 +111,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center bg-gradient-primary px-4 text-white">
+      <header className="flex h-14 shrink-0 items-center app-header px-4 text-white">
         <h1 className="text-lg font-bold">設定</h1>
       </header>
 
@@ -117,7 +119,7 @@ export default function SettingsPage() {
         <SettingsSection title="プロフィール">
           <SettingsRow title="名前" trailing={<span>{profile.displayName}</span>} />
           <SettingsRow title="議会名" trailing={<span>{profile.councilName}</span>} />
-          <SettingsRow title="議員歴" trailing={<span>{profile.termYears}年目</span>} />
+          <SettingsRow title="議員歴" trailing={<span>{termYearsLabel(profile.termYears)}</span>} />
           {profile.publicNoticeDay && (
             <SettingsRow title="公示日・告示日" trailing={<span>{profile.publicNoticeDay}</span>} />
           )}
@@ -274,7 +276,7 @@ export default function SettingsPage() {
               title="Googleカレンダー"
               subtitle="連携中"
               trailing={
-                <button onClick={disconnectGoogle} className="font-semibold text-brand-green">
+                <button onClick={disconnectGoogle} className="font-semibold text-primary-blue">
                   連携を解除
                 </button>
               }
@@ -308,14 +310,6 @@ export default function SettingsPage() {
 
         <SettingsSection title="セキュリティ">
           <SettingsRow
-            title="自動ログアウト"
-            subtitle="操作しないまま一定時間が経つとログアウトします"
-            trailing={
-              <span>{autoLogoutOptions.find((o) => o.value === autoLogoutMinutes)?.label ?? "15分"}</span>
-            }
-            onClick={() => setAutoLogoutDialogOpen(true)}
-          />
-          <SettingsRow
             title="議員を招待する"
             subtitle="招待リンクを発行して他の議員に配る"
             trailing={<ChevronRight size={20} className="text-text-secondary" />}
@@ -327,8 +321,6 @@ export default function SettingsPage() {
           {authEmail && <SettingsRow title="メールアドレス" trailing={<span>{authEmail}</span>} />}
           <SettingsRow title="パスワード変更" onClick={() => router.push("/settings/password")} />
           <SettingsRow title="データエクスポート" subtitle="記録・名刺・経費等をJSONで保存" onClick={exportData} />
-          <SettingsRow title="ログアウト" onClick={() => setLogoutDialogOpen(true)} />
-          <SettingsRow title="アカウント削除" danger onClick={() => setDeleteStep(1)} />
         </SettingsSection>
 
         <SettingsSection title="アプリ情報">
@@ -336,6 +328,27 @@ export default function SettingsPage() {
           <SettingsRow title="利用規約 / プライバシーポリシー" onClick={() => router.push("/settings/legal")} />
           <SettingsRow title="お問い合わせ" onClick={() => router.push("/settings/contact")} />
         </SettingsSection>
+
+        {/*
+         * ログアウトとアカウント削除は設定の項目行に混ぜず、末尾の独立したボタンにする。
+         * どちらも「今の状態を終わらせる」操作で、上の設定変更とは性質が違う。
+         * 行に並べていると、隣の項目を押すつもりで当たってしまう。
+         */}
+        <div className="content-action mt-5 flex flex-col gap-3">
+          <button
+            onClick={() => setLogoutDialogOpen(true)}
+            className="flex h-tap-target items-center justify-center gap-2 rounded-input border border-primary-blue bg-white text-[17px] font-bold text-primary-blue"
+          >
+            <LogOut size={20} />
+            ログアウト
+          </button>
+          <button
+            onClick={() => setDeleteStep(1)}
+            className="h-tap-target rounded-input border border-error bg-white text-[17px] font-bold text-error"
+          >
+            アカウントを削除する
+          </button>
+        </div>
       </div>
 
       <Dialog
@@ -344,12 +357,12 @@ export default function SettingsPage() {
         title="ログアウト"
         footer={
           <>
-            <button onClick={() => setLogoutDialogOpen(false)} className="px-3 py-2 text-text-secondary">
+            <button onClick={() => setLogoutDialogOpen(false)} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
               onClick={confirmLogout}
-              className="rounded-input bg-brand-green px-4 py-2 font-semibold text-white"
+              className="rounded-input border border-blue-dark bg-primary-blue px-4 py-2 font-bold text-white"
             >
               ログアウトする
             </button>
@@ -361,39 +374,6 @@ export default function SettingsPage() {
         </p>
       </Dialog>
 
-      <Dialog
-        open={autoLogoutDialogOpen}
-        onOpenChange={setAutoLogoutDialogOpen}
-        title="自動ログアウト"
-        footer={
-          <button onClick={() => setAutoLogoutDialogOpen(false)} className="px-3 py-2 text-text-secondary">
-            閉じる
-          </button>
-        }
-      >
-        <p className="text-sm leading-relaxed text-text-secondary">
-          市役所や会議場で端末を置いたまま離れたときの備えです。画面には住民の方の相談内容や連絡先が出ているため、短めをおすすめします。
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {autoLogoutOptions.map((option) => (
-            <button
-              key={option.label}
-              onClick={() => {
-                setAutoLogoutMinutes(option.value);
-                setAutoLogoutDialogOpen(false);
-              }}
-              className={`rounded-chip border px-4 py-2 font-semibold ${
-                autoLogoutMinutes === option.value
-                  ? "border-brand-green bg-brand-green/10 text-brand-green"
-                  : "border-neutral-gray text-text-secondary"
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </Dialog>
-
       {/* 1段目：何が消えるのかを読ませる */}
       <Dialog
         open={deleteStep === 1}
@@ -401,7 +381,7 @@ export default function SettingsPage() {
         title="アカウント削除"
         footer={
           <>
-            <button onClick={closeDeleteDialogs} className="px-3 py-2 text-text-secondary">
+            <button onClick={closeDeleteDialogs} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button onClick={() => setDeleteStep(2)} className="rounded-input bg-error px-4 py-2 font-semibold text-white">
@@ -425,7 +405,7 @@ export default function SettingsPage() {
         title="本当に削除しますか？"
         footer={
           <>
-            <button onClick={closeDeleteDialogs} className="px-3 py-2 text-text-secondary">
+            <button onClick={closeDeleteDialogs} className="rounded-input border border-line-strong bg-white px-4 py-2 font-bold text-text-secondary">
               キャンセル
             </button>
             <button
@@ -446,7 +426,7 @@ export default function SettingsPage() {
           onChange={(e) => setDeleteConfirmText(e.target.value)}
           placeholder={DELETE_CONFIRM_WORD}
           aria-label={`確認のため「${DELETE_CONFIRM_WORD}」と入力`}
-          className="h-tap-target rounded-input bg-neutral-gray px-3 outline-none focus:ring-2 focus:ring-error"
+          className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-error"
         />
       </Dialog>
     </div>
@@ -505,7 +485,7 @@ function ExpenseCategorySettings({
             key={key}
             onClick={() => selectPreset(key)}
             className={`rounded-input border px-3 py-2.5 text-left text-sm ${
-              preset === key ? "border-brand-green bg-brand-green/10" : "border-neutral-gray"
+              preset === key ? "border-primary-blue bg-blue-weak" : "border-line-strong"
             }`}
           >
             <span className="font-semibold">{expenseCategoryPresets[key].label}</span>
@@ -517,7 +497,7 @@ function ExpenseCategorySettings({
         <button
           onClick={() => selectPreset("custom")}
           className={`rounded-input border px-3 py-2.5 text-left text-sm ${
-            preset === "custom" ? "border-brand-green bg-brand-green/10" : "border-neutral-gray"
+            preset === "custom" ? "border-primary-blue bg-blue-weak" : "border-line-strong"
           }`}
         >
           <span className="font-semibold">カスタム</span>
@@ -526,7 +506,7 @@ function ExpenseCategorySettings({
       </div>
 
       {preset === "custom" && (
-        <div className="mt-3 rounded-input bg-neutral-gray p-3">
+        <div className="mt-3 rounded-input border border-line-strong bg-white p-3">
           <div className="flex flex-wrap gap-2">
             {customCategories.map((c) => (
               <span
@@ -546,12 +526,12 @@ function ExpenseCategorySettings({
               onChange={(e) => setNewCategory(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addCategory()}
               placeholder="費目名を入力"
-              className="h-9 flex-1 rounded-input border border-neutral-gray bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-brand-green"
+              className="h-9 flex-1 rounded-input border border-line-strong bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-primary-blue"
             />
             <button
               onClick={addCategory}
               aria-label="費目を追加"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-brand-green text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-primary-blue text-white"
             >
               <Plus size={16} />
             </button>

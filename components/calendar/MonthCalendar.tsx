@@ -1,7 +1,5 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
 const weekdayJa = ["日", "月", "火", "水", "木", "金", "土"];
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -26,45 +24,29 @@ function buildWeeks(focusedMonth: Date): Date[][] {
   return weeks;
 }
 
-/** table_calendarの代替として自前実装した月表示カレンダー。calendar_view.dart相当。 */
+/**
+ * table_calendarの代替として自前実装した月表示カレンダー。calendar_view.dart相当。
+ *
+ * 年月の表示と前後の移動は持たない。カレンダー画面が5つの表示単位に共通の
+ * ナビ（‹ 2026年8月 ›）を上に持つようになり、ここにも同じものがあると
+ * 同じ画面に矢印が2組並ぶため。
+ */
 export function MonthCalendar({
   focusedMonth,
   selectedDay,
   hasEvents,
   onSelectDay,
-  onChangeMonth,
 }: {
   focusedMonth: Date;
   selectedDay: Date;
   hasEvents: (day: Date) => boolean;
   onSelectDay: (day: Date) => void;
-  onChangeMonth: (month: Date) => void;
 }) {
   const weeks = buildWeeks(focusedMonth);
   const today = new Date();
 
   return (
     <div className="rounded-card bg-white py-2 shadow-card">
-      <div className="flex items-center justify-between px-3 py-2">
-        <button
-          aria-label="前の月"
-          onClick={() => onChangeMonth(new Date(focusedMonth.getFullYear(), focusedMonth.getMonth() - 1, 1))}
-          className="p-2 text-text-secondary"
-        >
-          <ChevronLeft size={20} />
-        </button>
-        <span className="font-bold">
-          {focusedMonth.getFullYear()}年{focusedMonth.getMonth() + 1}月
-        </span>
-        <button
-          aria-label="次の月"
-          onClick={() => onChangeMonth(new Date(focusedMonth.getFullYear(), focusedMonth.getMonth() + 1, 1))}
-          className="p-2 text-text-secondary"
-        >
-          <ChevronRight size={20} />
-        </button>
-      </div>
-
       <div className="grid grid-cols-7 px-1 text-center text-xs">
         {weekdayJa.map((w, i) => (
           <div
@@ -95,7 +77,7 @@ export function MonthCalendar({
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${
                   isSelected
-                    ? "bg-brand-green font-bold text-white"
+                    ? "bg-primary-blue font-bold text-white"
                     : isToday
                       ? "bg-light-green text-white"
                       : inMonth

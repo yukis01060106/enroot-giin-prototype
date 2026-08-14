@@ -45,7 +45,7 @@ export default function CreateMeetingPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/meetings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -58,7 +58,7 @@ export default function CreateMeetingPage() {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="例：会派定例ミーティング"
-          className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
 
         <p className="mb-2 mt-4 font-bold">日時 *</p>
@@ -67,13 +67,13 @@ export default function CreateMeetingPage() {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3"
+            className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3"
           />
           <input
             type="time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
-            className="h-tap-target flex-1 rounded-input border border-neutral-gray bg-white px-3"
+            className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3"
           />
         </div>
 
@@ -84,7 +84,7 @@ export default function CreateMeetingPage() {
               key={d}
               onClick={() => setDurationMinutes(d)}
               className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                durationMinutes === d ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                durationMinutes === d ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               {d}分
@@ -97,7 +97,7 @@ export default function CreateMeetingPage() {
           <button
             onClick={() => setProvider("google_meet")}
             className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-              provider === "google_meet" ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+              provider === "google_meet" ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
             }`}
           >
             Google Meet（推奨）
@@ -105,7 +105,7 @@ export default function CreateMeetingPage() {
           <button
             onClick={() => setProvider("zoom")}
             className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-              provider === "zoom" ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+              provider === "zoom" ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
             }`}
           >
             Zoom
@@ -118,13 +118,13 @@ export default function CreateMeetingPage() {
           onChange={(e) => setMemo(e.target.value)}
           rows={3}
           placeholder="次回の議題について…"
-          className="w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+          className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
         />
 
         <button
           onClick={create}
           disabled={!canCreate}
-          className="mt-6 h-tap-target w-full rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="mt-6 h-tap-target w-full rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           作成する
         </button>

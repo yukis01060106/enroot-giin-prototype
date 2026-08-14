@@ -36,7 +36,7 @@ export default function UsageReportPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -57,7 +57,7 @@ export default function UsageReportPage() {
             <p className="text-sm text-text-secondary">今月の記録</p>
           </div>
           <div className="rounded-card bg-white p-4 shadow-card">
-            <IdCard size={22} className="text-brand-green" />
+            <IdCard size={22} className="text-primary-blue" />
             <p className="mt-2 text-2xl font-bold">{monthPersons.length}件</p>
             <p className="text-sm text-text-secondary">今月増えた繋がり</p>
           </div>
@@ -75,7 +75,7 @@ export default function UsageReportPage() {
 
         {Object.keys(monthExpenseByCategory).length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 text-lg font-bold">経費の内訳</h2>
+            <h2 className="mb-2 mt-6 sec-title">経費の内訳</h2>
             <div className="flex flex-col gap-1 rounded-card bg-white p-4 shadow-card">
               {Object.entries(monthExpenseByCategory).map(([cat, amount]) => (
                 <div key={cat} className="flex justify-between py-1">
@@ -87,7 +87,7 @@ export default function UsageReportPage() {
           </>
         )}
 
-        <h2 className="mb-2 mt-6 text-lg font-bold">総計</h2>
+        <h2 className="mb-2 mt-6 sec-title">総計</h2>
         <div className="rounded-card bg-white p-4 shadow-card">
           <div className="flex justify-between py-1">
             <span>累計の記録件数</span>

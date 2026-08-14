@@ -61,7 +61,7 @@ export function PersonListView() {
 
       {reminderPersons.length > 0 && (
         <>
-          <h2 className="mb-2 mt-3 text-lg font-bold">そろそろ連絡</h2>
+          <h2 className="mb-2 mt-3 sec-title">そろそろ連絡</h2>
           {reminderPersons.map((p) => (
             <PersonTile
               key={p.id}
@@ -80,7 +80,7 @@ export function PersonListView() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="名前・所属で検索"
-          className="h-tap-target w-full rounded-input bg-neutral-gray py-2 pl-10 pr-9 outline-none focus:ring-2 focus:ring-brand-green"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white py-2 pl-10 pr-9 outline-none focus:ring-2 focus:ring-primary-blue"
         />
         {query && (
           <button
@@ -98,7 +98,7 @@ export function PersonListView() {
           <button
             onClick={() => setActiveTag(null)}
             className={`shrink-0 rounded-chip px-3 py-1.5 text-sm font-semibold ${
-              activeTag === null ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+              activeTag === null ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
             }`}
           >
             すべて
@@ -108,7 +108,7 @@ export function PersonListView() {
               key={tag}
               onClick={() => setActiveTag(tag)}
               className={`shrink-0 rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                activeTag === tag ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                activeTag === tag ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               {tag}
@@ -117,7 +117,7 @@ export function PersonListView() {
         </div>
       )}
 
-      <h2 className="mb-2 mt-5 text-lg font-bold">全件一覧（{sorted.length}件）</h2>
+      <h2 className="mb-2 mt-5 sec-title">全件一覧（{sorted.length}件）</h2>
       {sorted.length === 0 ? (
         <EmptyState icon={Users} message="該当する人物がいません" />
       ) : (

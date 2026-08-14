@@ -8,7 +8,7 @@
  *   2. ログインするとオンボーディング／ホームへ進む
  *   3. アカウント作成で姓名がプロフィールに入る。招待リンクからだとコードが入る
  *   4. ログアウトでログイン画面へ戻り、業務データは消えない
- *   5. 無操作が続くと自動ログアウトする（閉じている間の経過も見る）
+ *   5. ログインから8時間で自動ログアウトする（閉じている間の経過も見る）
  *   6. アカウント削除の行き先がログイン画面になっている
  *
  * 使い方:
@@ -95,9 +95,8 @@ const loggedInState = (overrides = {}) => ({
   onboardingComplete: true,
   hasOpenedHome: true,
   dataSeeded: true,
-  autoLogoutMinutes: 15,
   privacyNoticeAcknowledged: true,
-  lastActiveAt: new Date().toISOString(),
+  sessionStartedAt: new Date().toISOString(),
   persons: [{ id: "keep1", name: "残るべき名刺", tags: [], createdAt: new Date().toISOString() }],
   records: [],
   schedules: [],
@@ -264,7 +263,9 @@ console.log("\n3. アカウント作成と招待");
    * ログアウトしてもこの端末のデータは残す仕様なので、同じ端末で別の議員が
    * 登録したときに前の議員の名刺・相談記録・経費がそのまま見えては困る。
    */
-  const { context, page } = await newSession(loggedInState({ isAuthenticated: false }));
+  const { context, page } = await newSession(
+    loggedInState({ isAuthenticated: false, currentUserId: "00000000-0000-4000-a000-000000000001" })
+  );
   await page.goto(`${origin}/signup/`, { waitUntil: "networkidle" });
   await page.getByLabel("姓").fill("鈴木");
   await page.getByLabel("名").fill("次郎");
@@ -280,6 +281,21 @@ console.log("\n3. アカウント作成と招待");
     fail(`新規アカウントのプロフィールが差し替わっていない（${state.profile?.displayName}）`);
   } else {
     pass("新規アカウントは前の議員のデータを引き継がない");
+  }
+
+  /*
+   * 所有者ID（userId）も引き継がないこと。
+   *
+   * ここを見落とすと、次の議員が作る名刺・相談記録に前の議員のIDが入る。
+   * 画面上は何も変わらないので気づけないまま、Supabase へ移した瞬間に
+   * 「他人の行」として並び、RLS 越しには自分のデータが見えなくなる。
+   */
+  if (!state.currentUserId) {
+    fail("新規アカウント作成後に所有者IDが発行されていない");
+  } else if (state.currentUserId === "00000000-0000-4000-a000-000000000001") {
+    fail("新規アカウントが前の議員の所有者IDを引き継いでいる");
+  } else {
+    pass("新規アカウントには新しい所有者IDが発行される");
   }
   await context.close();
 }
@@ -337,49 +353,49 @@ console.log("\n4. ログアウト");
 // ===========================================================================
 console.log("\n5. 自動ログアウト");
 {
-  // 最後の操作が30分前＝15分の設定を超えている状態でアプリを開き直す
-  const staleAt = new Date(Date.now() - 30 * 60_000).toISOString();
-  const { context, page } = await newSession(loggedInState({ lastActiveAt: staleAt, autoLogoutMinutes: 15 }));
+  // ログインから9時間＝8時間の上限を超えている状態でアプリを開き直す
+  const staleAt = new Date(Date.now() - 9 * 3_600_000).toISOString();
+  const { context, page } = await newSession(loggedInState({ sessionStartedAt: staleAt }));
   await page.goto(`${origin}/`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
 
   if (pathOf(page) !== "/login") {
-    fail(`無操作30分後に開き直してもログアウトされていない（現在地 ${pathOf(page)}）`);
+    fail(`ログインから9時間後に開き直してもログアウトされていない（現在地 ${pathOf(page)}）`);
   } else {
     pass("閉じている間に時間切れになっていればログアウトされる");
   }
   await context.close();
 }
 {
-  // 制限内なら当然ログインしたまま
-  const recentAt = new Date(Date.now() - 60_000).toISOString();
-  const { context, page } = await newSession(loggedInState({ lastActiveAt: recentAt, autoLogoutMinutes: 15 }));
+  // 8時間以内なら、しばらく触っていなくてもログインしたまま
+  const recentAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+  const { context, page } = await newSession(loggedInState({ sessionStartedAt: recentAt }));
   await page.goto(`${origin}/`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
-  if (pathOf(page) === "/login") fail("まだ制限時間内なのにログアウトされている");
-  else pass("制限時間内ならログインしたまま");
+  if (pathOf(page) === "/login") fail("ログインから7時間しか経っていないのにログアウトされている");
+  else pass("8時間以内ならログインしたまま");
+
+  /*
+   * 起点はログイン時刻で、操作しても延びない。画面を触ってから開き直しても
+   * 期限が先送りされないことを見る（無操作タイマーへの逆戻り防止）。
+   */
+  await page.goto(`${origin}/settings/`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  const afterUse = await readState(page);
+  if (afterUse.sessionStartedAt !== recentAt) {
+    fail("操作するとセッションの開始時刻が更新されている（8時間で切れなくなる）");
+  } else {
+    pass("操作してもセッションの開始時刻は動かない");
+  }
   await context.close();
 }
 {
-  // 「しない」に設定していれば、どれだけ経ってもログアウトしない
-  const ancientAt = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const { context, page } = await newSession(loggedInState({ lastActiveAt: ancientAt, autoLogoutMinutes: null }));
+  // 開始時刻の分からないセッションは切れている扱い（旧バージョンからの移行を含む）
+  const { context, page } = await newSession(loggedInState({ sessionStartedAt: null }));
   await page.goto(`${origin}/`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
-  if (pathOf(page) === "/login") fail("自動ログアウトを「しない」にしてもログアウトされる");
-  else pass("自動ログアウトを「しない」にすれば維持される");
-
-  /*
-   * 「しない」から「15分」へ戻したときに、その場でログアウトさせられないこと。
-   * 「しない」の間は操作時刻を記録していないので、素朴に実装すると何時間も前の
-   * 記録と比べられて、選んだ瞬間にログアウトする。
-   */
-  await page.goto(`${origin}/settings/`, { waitUntil: "networkidle" });
-  await page.getByText("自動ログアウト").first().click();
-  await page.getByRole("button", { name: "15分" }).click();
-  await page.waitForTimeout(1000);
-  if (pathOf(page) === "/login") fail("自動ログアウトを「しない」から戻した瞬間にログアウトされる");
-  else pass("自動ログアウトを設定し直してもその場でログアウトされない");
+  if (pathOf(page) !== "/login") fail("ログイン時刻の無いセッションがそのまま通っている");
+  else pass("ログイン時刻の無いセッションはログアウト扱いになる");
   await context.close();
 }
 
@@ -390,7 +406,7 @@ console.log("\n6. アカウント削除の行き先");
 {
   const { context, page } = await newSession(loggedInState());
   await page.goto(`${origin}/settings/`, { waitUntil: "networkidle" });
-  await page.getByText("アカウント削除").first().click();
+  await page.getByRole("button", { name: "アカウントを削除する" }).click();
   await page.getByRole("button", { name: "削除に進む" }).click();
   await page.getByPlaceholder("削除").fill("削除");
   await page.getByRole("button", { name: "完全に削除する" }).click();
@@ -403,6 +419,10 @@ console.log("\n6. アカウント削除の行き先");
   const state = await readState(page);
   if (state.persons?.length) fail("アカウント削除後も業務データが残っている");
   else pass("アカウント削除で業務データも消える");
+
+  // 所有者IDも残さない。持ち主が居なくなったIDを次の議員に使わせないため
+  if (state.currentUserId) fail(`アカウント削除後も所有者IDが残っている（${state.currentUserId}）`);
+  else pass("アカウント削除で所有者IDも消える");
   await context.close();
 }
 

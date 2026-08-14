@@ -106,11 +106,11 @@ export default function PostingCreatePage() {
           <button
             onClick={() => setMode("memo")}
             className={`rounded-card border-2 p-4 text-left transition-colors ${
-              mode === "memo" ? "border-brand-green bg-brand-green/5" : "border-neutral-gray bg-white"
+              mode === "memo" ? "border-primary-blue bg-blue-weak" : "border-line-strong bg-white"
             }`}
           >
             <div className="flex items-center gap-2 font-bold">
-              <FileText size={20} className="text-brand-green" />
+              <FileText size={20} className="text-primary-blue" />
               記録メモから作る
             </div>
             <p className="mt-1 text-sm text-text-secondary">これまで記録したメモを引用して投稿文を作ります</p>
@@ -118,11 +118,11 @@ export default function PostingCreatePage() {
           <button
             onClick={() => setMode("dialogue")}
             className={`rounded-card border-2 p-4 text-left transition-colors ${
-              mode === "dialogue" ? "border-brand-green bg-brand-green/5" : "border-neutral-gray bg-white"
+              mode === "dialogue" ? "border-primary-blue bg-blue-weak" : "border-line-strong bg-white"
             }`}
           >
             <div className="flex items-center gap-2 font-bold">
-              <Sparkles size={20} className="text-brand-green" />
+              <Sparkles size={20} className="text-primary-blue" />
               美咲と話しながら作る
             </div>
             <p className="mt-1 text-sm text-text-secondary">
@@ -142,7 +142,7 @@ export default function PostingCreatePage() {
                 key={r.id}
                 onClick={() => setSelectedRecordId(r.id)}
                 className={`rounded-card border-2 p-3 text-left ${
-                  selectedRecordId === r.id ? "border-brand-green bg-brand-green/5" : "border-transparent bg-white shadow-card"
+                  selectedRecordId === r.id ? "border-primary-blue bg-blue-weak" : "border-transparent bg-white shadow-card"
                 }`}
               >
                 <p className="line-clamp-3">{r.content}</p>
@@ -164,7 +164,7 @@ export default function PostingCreatePage() {
               onChange={(e) => setTopic(e.target.value)}
               placeholder="例）〇〇小学校での懇談会"
               autoFocus
-              className="h-tap-target w-full rounded-input border border-neutral-gray bg-white px-3"
+              className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
             />
           </div>
           <div>
@@ -174,7 +174,7 @@ export default function PostingCreatePage() {
               onChange={(e) => setDetail(e.target.value)}
               rows={4}
               placeholder="例）参加者からの声、印象に残ったことなど"
-              className="w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           </div>
         </div>
@@ -190,7 +190,7 @@ export default function PostingCreatePage() {
             <p className="whitespace-pre-wrap p-4">{generated.facebook}</p>
           </div>
           <div className="rounded-card bg-white shadow-card">
-            <div className="flex items-center gap-2 rounded-t-card bg-brand-green/10 px-3 py-2 font-bold text-brand-green">
+            <div className="flex items-center gap-2 rounded-t-card bg-blue-weak px-3 py-2 font-bold text-primary-blue">
               <MessageCircle size={16} />
               LINE公式向け
             </div>

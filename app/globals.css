@@ -16,26 +16,25 @@
  */
 :root {
   --raw-primary-blue: #1565c0;
-  --raw-primary-blue-light: #1e88e5;
-  /* グラデーション専用の明暗ストップ。primary-blue/primary-blue-light同士だと
-     明度差が小さすぎてグラデーションに見えず、単なる濃淡違いの平坦な塗りに
-     見えてしまっていたため、両端をはっきり離した専用トーンを別に持つ。 */
-  --raw-gradient-blue-start: #5eb3f5;
-  --raw-gradient-blue-end: #0d3f8f;
-  --raw-gradient-teal-start: #4dd0c4;
-  --raw-gradient-teal-end: #00594e;
-  --raw-gradient-indigo-start: #9575cd;
-  --raw-gradient-indigo-end: #33146e;
-  --raw-gradient-rose-start: #f06292;
-  --raw-gradient-rose-end: #8c0e3d;
+  /* ヘッダー帯の下端に引く濃い線、および選択中の面（チップ・セグメント）の
+     淡い青。案A「堅実・公的」はグラデーションを使わないので、明暗は
+     この2色と primary-blue の3段だけで表す。 */
+  --raw-blue-dark: #0d3f8f;
+  --raw-blue-weak: #e8f0fa;
+  /* 境界線。案Aは影を使わず1pxの罫線で面を分けるため、線の色が
+     カード・入力欄の見え方を決める。
+       line        カードや区切りの通常線
+       line-strong 入力欄・チップ・タブ帯など「触れる面」の輪郭（やや濃い） */
+  --raw-line: #d5dce4;
+  --raw-line-strong: #b9c3cf;
   --raw-brand-green: #2e7d32;
   --raw-light-green: #66bb6a;
   --raw-neutral-gray: #f5f5f5;
-  --raw-text-primary: #212121;
-  --raw-text-secondary: #757575;
-  --raw-error: #d32f2f;
-  --raw-warning: #f57c00;
-  --raw-scaffold-bg: #edeff3;
+  --raw-text-primary: #1a1a1a;
+  --raw-text-secondary: #5a6068;
+  --raw-error: #c62828;
+  --raw-warning: #c77700;
+  --raw-scaffold-bg: #f4f6f9;
   --raw-accent-amber: #c77700;
   --raw-accent-teal: #00897b;
   --raw-accent-indigo: #5e35b1;
@@ -43,22 +42,20 @@
   --raw-accent-crimson: #d84315;
   --raw-accent-cyan: #0097a7; /* ToDo（Next.js版で追加したカード。Flutter版のaccent系にはない） */
 
-  --raw-radius-card: 16px;
-  --raw-radius-chip: 20px;
-  --raw-radius-input: 12px;
-  --raw-radius-sheet: 24px;
+  /* 角丸。案Aは「角は落とすが丸くはしない」。カード8px・入力6px・チップ4pxで、
+     どれも直角を思わせる程度に留める（丸めるほど私的なアプリに見えるため）。 */
+  --raw-radius-card: 8px;
+  --raw-radius-chip: 4px;
+  --raw-radius-input: 6px;
+  --raw-radius-sheet: 12px;
 
   /* サイズ（シニア配慮のタップターゲット） */
   --raw-min-tap-target: 60px;
   --raw-button-size: 72px;
-  /* スマホ幅のシェル上限。Flutter版のmaxContentWidthと同値で、
-     この値より広い画面での挙動は下の app-shell-width で段階的に広げる。 */
-  --raw-max-content-width: 480px;
-  /* シェル幅の段階。app-shell-width と sheet-width が同じ値を辿るよう
-     ここに置く（片方だけ直す事故を防ぐ。詳細は app-shell-width のコメント）。 */
-  --raw-shell-width-sm: 640px;
-  --raw-shell-width-md: 768px;
-  --raw-shell-width-lg: 896px;
+  /* PC幅（1024px以上）でのボトムシートの上限。シートの中身は選択肢リストや
+     入力フォームで、content-form と同じ理由で広げても得がない（1600px幅の
+     「メモを入力」欄は操作しづらいだけ）。本文シェル側に幅の上限は無い。 */
+  --raw-sheet-max-width: 896px;
   /* PC幅（1024px以上）で左に出るサイドバーの幅。SideNavのw-60と一致させること。
      ボトムシートがサイドバーに被らないよう、シート側もこの値だけ左に寄せる。 */
   --raw-sidebar-width: 240px;
@@ -66,7 +63,10 @@
 
 @theme inline {
   --color-primary-blue: var(--raw-primary-blue);
-  --color-primary-blue-light: var(--raw-primary-blue-light);
+  --color-blue-dark: var(--raw-blue-dark);
+  --color-blue-weak: var(--raw-blue-weak);
+  --color-line: var(--raw-line);
+  --color-line-strong: var(--raw-line-strong);
   --color-brand-green: var(--raw-brand-green);
   --color-light-green: var(--raw-light-green);
   --color-neutral-gray: var(--raw-neutral-gray);
@@ -93,76 +93,36 @@
   --font-sans: var(--font-noto-sans-jp);
 
   /*
-   * カードの淡い影。背景(#EDEFF3)とカード(白)の明度差が小さいため、
-   * 影がないとカードが背景に埋もれて見える（Flutter版で踏んだ問題を再発させない）。
+   * カードと背景の境目。案Aは影を使わず1pxの罫線で分ける。
+   *
+   * border ではなく広がり1pxのbox-shadowで引いているのは、53ファイルに散らばる
+   * shadow-card / shadow-raised をクラス名ごと書き換えずに罫線へ差し替えるため。
+   * 見た目は1px borderと同じで、かつ box-shadow は箱の外側に描かれるので
+   * 既存レイアウトの寸法が1pxもずれない（border に変えると全カードが2px太る）。
    */
-  --shadow-card: 0 6px 20px rgba(21, 101, 192, 0.12), 0 1px 4px rgba(0, 0, 0, 0.078);
-  --shadow-raised: 0 8px 24px rgba(0, 0, 0, 0.133);
-}
-
-/*
- * アプリシェルの横幅。スマホ専用だった480px固定を、画面幅に応じて段階的に広げる。
- *
- * 480px以下（＝スマートフォン実機の大半）では従来と1pxも変わらないことが要件なので、
- * 最初のブレークポイントは640pxから。481〜639pxの範囲も480pxのまま据え置く。
- *
- * 1024px以上はレイアウトの前提そのものが変わる。左にサイドバー（SideNav）が出て
- * ナビが下部タブから移り、本文はサイドバーの右側をいっぱいに使う。よってここでは
- * 幅の上限を外す。中央寄せ用のautoマージンは1023px以下でのみ意味を持つ。
- *
- * シェルとボトムシートは1023px以下では重なって見えるため、幅の段階が食い違うと
- * すぐ破綻する。段階の値は :root の --raw-shell-width-* に置き、シート側の
- * sheet-width と共有している（片方だけ直す事故を防ぐため）。
- *
- * メディアクエリを screen 限定にしているのは content-prose 等と同じ理由。
- * 印刷時もページ幅がブレークポイントを超えて一致してしまい、報告書
- * （.report-print-area）が本文幅で頭打ちになる。印刷では幅制限を一切かけない。
- */
-@utility app-shell-width {
-  @media screen {
-    margin-inline: auto;
-    max-width: var(--raw-max-content-width);
-  }
-  @media screen and (width >= 40rem) {
-    max-width: var(--raw-shell-width-sm);
-  }
-  @media screen and (width >= 48rem) {
-    max-width: var(--raw-shell-width-md);
-  }
-  @media screen and (width >= 64rem) {
-    max-width: none;
-  }
+  --shadow-card: 0 0 0 1px var(--raw-line);
+  --shadow-raised: 0 0 0 1px var(--raw-line-strong);
 }
 
 /*
  * ボトムシート（components/ui/BottomSheet.tsx）の横幅。
  *
- * 1023px以下はシェルと完全に同じ段階を辿る。画面下から せり上がるシートが
- * シェルより広い/狭いと、境目がずれて別のアプリのように見えるため。
+ * 1023px以下は何も指定しない。本文シェルが画面幅いっぱいに広がる以上、
+ * 画面下からせり上がるシートだけが中央寄せの細い箱だと、境目がずれて
+ * 別のアプリのように見えるため。Drawer.Content 側の inset-x-0 / w-full が
+ * そのまま効いて全幅になる。
  *
- * 1024px以上ではシェルだけが全幅に変わるので、ここから挙動が分かれる。
- * シートはサイドバー幅ぶん左に寄せた上で896pxで頭打ちにする。
- *   ・左に寄せないと fixed inset-x-0 のままサイドバーの上に被る
- *   ・シートの中身は選択肢リストや入力フォームで、content-form と同じ理由で
- *     広げても得がない（1600px幅の「メモを入力」欄は操作しづらいだけ）
+ * 1024px以上だけ挙動が分かれる。サイドバー（SideNav）が左に居るので、
+ * その幅ぶん右へ寄せないと fixed inset-x-0 のままナビの上に被る。
+ * 中身は選択肢リストや入力フォームなので、そのうえで896pxで頭打ちにする。
+ *
+ * max-width に min() を使っているのは1024〜1135pxの範囲のため。
+ * 240px（サイドバー）＋896px＝1136px なので、896px固定にすると
+ * この範囲でシートが画面右端から最大112pxはみ出す。
  */
 @utility sheet-width {
-  /*
-   * 中央寄せのautoマージンもここで持つ。Tailwindのmx-autoと併用すると
-   * 1024px以上のmargin-inline-startがどちらに解決されるかがCSSの出力順に
-   * 依存してしまい、「サイドバーに被る/被らない」がビルドのたびに変わりうる。
-   */
-  margin-inline: auto;
-  max-width: var(--raw-max-content-width);
-
-  @media (width >= 40rem) {
-    max-width: var(--raw-shell-width-sm);
-  }
-  @media (width >= 48rem) {
-    max-width: var(--raw-shell-width-md);
-  }
   @media (width >= 64rem) {
-    max-width: var(--raw-shell-width-lg);
+    max-width: min(var(--raw-sheet-max-width), calc(100% - var(--raw-sidebar-width)));
     margin-inline-start: var(--raw-sidebar-width);
     margin-inline-end: auto;
   }
@@ -219,25 +179,44 @@
   }
 }
 
-/* Tailwindのbg-gradient-to-brユーティリティで代替できないブランド固有グラデーション */
-@utility bg-gradient-primary {
-  background-image: linear-gradient(135deg, var(--raw-gradient-blue-start), var(--raw-gradient-blue-end));
+/*
+ * 画面上部のヘッダー帯。案Aはグラデーションをやめ、単色の青の下端に濃い線を
+ * 1本引いて締める。全画面のヘッダーがこの1か所を参照する。
+ *
+ * box-sizing:border-box が効いているので、h-14（56px）に3pxの線を足しても
+ * 帯の外形は56pxのまま変わらない。既存画面の高さ計算に影響しない。
+ */
+@utility app-header {
+  background-color: var(--raw-primary-blue);
+  border-bottom: 3px solid var(--raw-blue-dark);
 }
 
-@utility bg-gradient-teal {
-  background-image: linear-gradient(135deg, var(--raw-gradient-teal-start), var(--raw-gradient-teal-end));
+/*
+ * セクション見出し。左に4pxの青いバーを立てる。書類の見出しに近い形で、
+ * 装飾ではなく「ここから別の話」という区切りの合図として使う。
+ */
+@utility sec-title {
+  padding-left: 10px;
+  border-left: 4px solid var(--raw-primary-blue);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
-@utility bg-gradient-indigo {
-  background-image: linear-gradient(135deg, var(--raw-gradient-indigo-start), var(--raw-gradient-indigo-end));
-}
-
-@utility bg-gradient-rose {
-  background-image: linear-gradient(135deg, var(--raw-gradient-rose-start), var(--raw-gradient-rose-end));
-}
-
-@utility bg-gradient-brand-green {
-  background-image: linear-gradient(135deg, var(--raw-light-green), var(--raw-brand-green));
+/*
+ * 注意書き・お断り。色面で塗らず、左の太線で示す。
+ * 「読み飛ばしてよい飾り」に見せず、かつ画面の主役も奪わない中間の強さ。
+ */
+@utility note-block {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #fdf6e9;
+  border: 1px solid #eadfc8;
+  border-left: 4px solid var(--raw-accent-amber);
+  font-size: 14px;
+  line-height: 1.75;
+  color: #7a4d00;
 }
 
 /* 秘書チャットの新着メッセージ用フェードイン。「パッと切り替わる」のではなく
@@ -277,7 +256,7 @@
 
 /*
  * 報告書画面（レシート等をPDF化したいニーズに、サーバー側PDF生成なしで
- * 応える）専用の印刷対応。通常画面は480px幅・高さ固定のアプリシェルだが、
+ * 応える）専用の印刷対応。通常画面は高さ固定・内側スクロールのアプリシェルだが、
  * 印刷時だけその制約を解除して用紙全体に流し込む。
  */
 @media print {
@@ -285,6 +264,9 @@
    * 高さ・はみ出しの制約は app-frame（外枠）と app-shell-content（本文コンテナ）の
    * 両方に効いている。サイドバー対応で本文が内側の要素に分かれたため、
    * どちらか片方だけ解除すると報告書が1画面分で切れる。
+   *
+   * max-width の解除は現状どこも幅を絞っていないため空振りだが、内側に
+   * content-prose 等と同じ類の上限を足したときに紙で頭打ちになるのを防ぐ保険として残す。
    */
   .app-frame,
   .app-shell-content {
@@ -327,9 +309,13 @@
  * ブラウザからOSのスクリーンショットを禁止する方法は無いので、ここでやるのは
  * 「うっかり持ち出される経路をふさぐ」ことに限られる。挙動を伴う部分（マスク・
  * 右クリック・コピー・PrintScreen）は components/ScreenshotDeterrence.tsx。
+ *
+ * .deterrence-on は、抑止策が有効なときだけ ScreenshotDeterrence が <html> に
+ * 付ける目印。ON/OFF の実体は lib/deterrence.ts の DETERRENCE_ENABLED 一箇所で、
+ * 現在は false（停止中）なのでこの節は丸ごと効いていない。
  */
 @layer base {
-  body {
+  .deterrence-on body {
     /*
      * 文字を選択してのコピー・ドラッグでの持ち出しを止める。
      * 入力欄だけは通さないと文字入力・編集自体ができなくなる。
@@ -340,22 +326,22 @@
     -webkit-touch-callout: none;
   }
 
-  input,
-  textarea,
-  [contenteditable="true"],
+  .deterrence-on input,
+  .deterrence-on textarea,
+  .deterrence-on [contenteditable="true"],
   /*
    * 招待コード・招待リンクのように「相手に渡すために取り出す」ことが目的の値は
    * 選択できないと詰む。クリップボードAPIが使えない環境（社内LANのhttp配信等）
    * では手で選ぶしか手段が無くなるため、明示的に許可する。
    */
-  [data-copy-allowed] {
+  .deterrence-on [data-copy-allowed] {
     user-select: text;
     -webkit-user-select: text;
     -webkit-touch-callout: default;
   }
 
   /* 画像のドラッグ＆ドロップでの保存を止める */
-  img {
+  .deterrence-on img {
     -webkit-user-drag: none;
     user-select: none;
   }

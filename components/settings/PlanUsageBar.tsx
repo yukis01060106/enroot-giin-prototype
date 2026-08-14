@@ -10,13 +10,17 @@ export function PlanUsageBar({ label, used, limit }: { label: string; used: numb
   }
   const ratio = limit === 0 ? 0 : Math.min(Math.max(used / limit, 0), 1);
   return (
-    <div className="px-4 py-2">
-      <p>
-        {label} {used}/{limit}件
-      </p>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-neutral-gray">
+    <div className="px-4 py-3">
+      <div className="mb-1.5 flex items-center justify-between text-sm">
+        <span>{label}</span>
+        <span className="text-text-secondary">
+          {used} / {limit}
+        </span>
+      </div>
+      {/* 案Aは丸ゲージを使わない。太さ8pxの直線的な帯で、埋まり具合だけを見せる */}
+      <div className="h-2 overflow-hidden rounded-[2px] bg-[#e3e8ee]">
         <div
-          className={`h-full rounded-full ${ratio >= 1 ? "bg-error" : "bg-brand-green"}`}
+          className={`h-full ${ratio >= 1 ? "bg-error" : "bg-primary-blue"}`}
           style={{ width: `${ratio * 100}%` }}
         />
       </div>

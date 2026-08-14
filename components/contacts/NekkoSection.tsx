@@ -38,7 +38,7 @@ function MembershipCardAvatar({ photoUrl, onPick }: { photoUrl?: string; onPick:
     <button
       onClick={() => inputRef.current?.click()}
       aria-label="会員証の写真を変更"
-      className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-white/70 bg-white/15 shadow-card"
+      className="relative h-24 w-24 shrink-0 overflow-hidden rounded-card border-2 border-white/70 bg-white/15 shadow-card"
     >
       <input ref={inputRef} type="file" accept="image/*" onChange={onFileSelected} className="hidden" />
       {photoUrl ? (
@@ -50,20 +50,23 @@ function MembershipCardAvatar({ photoUrl, onPick }: { photoUrl?: string; onPick:
           <span className="text-[10px] font-semibold">写真を追加</span>
         </span>
       )}
-      <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-brand-green shadow-card">
+      <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-primary-blue shadow-card">
         <Camera size={13} />
       </span>
     </button>
   );
 }
 
-/** 会員証と同じ見た目の枠を共有するための土台（装飾円・斜めのシャイン等）。 */
+/**
+ * 会員証と同じ見た目の枠を共有するための土台。
+ *
+ * 以前はグラデーションに装飾円と斜めのシャインを重ねた「カードらしい」見た目
+ * だったが、単色の面に下端を濃い青で締める形へ揃えた。装飾を外しても会員証で
+ * あることは中の文字（会員番号・氏名）が担うので、意味は失われない。
+ */
 function MembershipCardFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary-blue via-primary-blue to-brand-green p-5 text-white shadow-raised">
-      <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10" />
-      <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
-      <div className="pointer-events-none absolute inset-y-0 right-10 w-24 -skew-x-12 bg-white/5" />
+    <div className="relative overflow-hidden rounded-card border-b-[3px] border-blue-dark bg-primary-blue p-5 text-white">
       {children}
     </div>
   );
@@ -85,7 +88,7 @@ function NekkoJoinCard({ onJoin }: { onJoin: () => void }) {
       </p>
       <button
         onClick={onJoin}
-        className="relative mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input bg-white font-bold text-brand-green"
+        className="relative mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input bg-white font-bold text-primary-blue"
       >
         <Sprout size={18} />
         ねっこの会に参加する
@@ -199,14 +202,14 @@ export function NekkoSection() {
       {joined ? <NekkoMembershipCard /> : <NekkoJoinCard onJoin={handleJoin} />}
 
       <section>
-        <h2 className="mb-2 text-lg font-bold">次回のねっこの会</h2>
-        <div className="rounded-card bg-gradient-primary p-4 shadow-raised text-white">
+        <h2 className="mb-2 sec-title">次回のねっこの会</h2>
+        <div className="rounded-card bg-primary-blue p-4 text-white">
           <p className="text-lg font-bold">{formatMDWeekdayTime(meetupAt)}〜</p>
           <p className="mt-1 text-sm text-white/70">テーマ：{theme}</p>
           <div className="mt-3 flex gap-2">
             <button
               className={`flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input border font-semibold ${
-                rsvped ? "border-transparent bg-white text-brand-green" : "border-light-green"
+                rsvped ? "border-transparent bg-white text-primary-blue" : "border-light-green"
               }`}
               onClick={toggleRsvp}
             >
@@ -225,7 +228,7 @@ export function NekkoSection() {
 
       {joined && (
         <section>
-          <h2 className="mb-2 text-lg font-bold">前回のおしゃべりメモ</h2>
+          <h2 className="mb-2 sec-title">前回のおしゃべりメモ</h2>
           <div className="rounded-card bg-white p-3 shadow-card">
             前回は視察報告書のまとめ方が話題になりました。他市の事例をどう一般質問につなげるか、具体的な書き方を持ち寄る流れになっています。
           </div>
@@ -233,7 +236,7 @@ export function NekkoSection() {
       )}
 
       <section>
-        <h2 className="mb-2 text-lg font-bold">過去のねっこの会</h2>
+        <h2 className="mb-2 sec-title">過去のねっこの会</h2>
         <div className="flex flex-col gap-2">
           {pastMeetups(meetupAt).map((m) => (
             <div
@@ -248,7 +251,7 @@ export function NekkoSection() {
       </section>
 
       <BottomSheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <h2 className="mb-3 text-lg font-bold">ねっこの会について</h2>
+        <h2 className="mb-3 sec-title">ねっこの会について</h2>
         <div className="flex flex-col gap-3 text-sm leading-relaxed">
           <p>
             <span className="font-bold">日時：</span>
@@ -272,7 +275,7 @@ export function NekkoSection() {
             setDetailOpen(false);
           }}
           className={`mt-4 h-tap-target w-full rounded-input font-bold ${
-            rsvped ? "border border-neutral-gray text-text-secondary" : "bg-brand-green text-white"
+            rsvped ? "border border-line-strong text-text-secondary" : "bg-primary-blue text-white"
           }`}
         >
           {rsvped ? "参加登録を取り消す" : "この回に参加登録する"}

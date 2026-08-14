@@ -40,7 +40,7 @@ export default function ConsultationsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/council-prep")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -61,7 +61,7 @@ export default function ConsultationsPage() {
             <button
               onClick={() => setActiveFilter(null)}
               className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                activeFilter === null ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                activeFilter === null ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
               }`}
             >
               すべて（{consultations.length}）
@@ -71,7 +71,7 @@ export default function ConsultationsPage() {
                 key={status}
                 onClick={() => setActiveFilter(status)}
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  activeFilter === status ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                  activeFilter === status ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                 }`}
               >
                 {statusLabels[status]}（{consultations.filter((r) => r.consultationStatus === status).length}）
@@ -109,7 +109,7 @@ export default function ConsultationsPage() {
                             onClick={() => updateConsultationStatus(r.id, status)}
                             className={`rounded-chip px-2.5 py-1 text-xs font-semibold ${
                               r.consultationStatus === status
-                                ? "bg-brand-green text-white"
+                                ? "bg-primary-blue text-white"
                                 : "bg-neutral-gray text-text-secondary"
                             }`}
                           >

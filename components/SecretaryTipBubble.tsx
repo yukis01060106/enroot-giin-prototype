@@ -5,7 +5,7 @@ export function SecretaryTipBubble({ text }: { text: string }) {
   return (
     <div className="flex items-start gap-2.5">
       <SecretaryAvatar size={36} />
-      <div className="flex-1 rounded-2xl bg-white px-3.5 py-2.5 text-sm">{text}</div>
+      <div className="flex-1 rounded-card bg-white px-3.5 py-2.5 text-sm">{text}</div>
     </div>
   );
 }

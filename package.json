@@ -14,6 +14,8 @@
     "verify:persist": "node scripts/verify-persist.mjs",
     "verify:auth": "node scripts/verify-auth.mjs",
     "verify:calendar-records": "node scripts/verify-calendar-records.mjs",
+    "verify:memo-views": "node scripts/verify-memo-views.mjs",
+    "verify:onboarding": "node scripts/verify-onboarding.mjs",
     "verify:posting": "node scripts/verify-posting.mjs",
     "verify:residents": "node scripts/verify-residents.mjs",
     "verify:screenshot": "node scripts/verify-screenshot.mjs",

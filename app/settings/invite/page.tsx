@@ -40,7 +40,7 @@ export default function InvitePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/settings")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -101,7 +101,7 @@ export default function InvitePage() {
                 issueInviteCode();
                 showToast("招待コードを発行し直しました");
               }}
-              className="flex h-tap-target items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold text-text-secondary"
+              className="flex h-tap-target items-center justify-center gap-2 rounded-input border border-line-strong font-semibold text-text-secondary"
             >
               <RefreshCw size={18} />
               発行し直す
@@ -116,7 +116,7 @@ export default function InvitePage() {
               issueInviteCode();
               showToast("招待コードを発行しました");
             }}
-            className="mt-5 flex h-tap-target w-full items-center justify-center gap-2 rounded-input bg-brand-green font-bold text-white"
+            className="mt-5 flex h-tap-target w-full items-center justify-center gap-2 rounded-input bg-primary-blue font-bold text-white"
           >
             <Ticket size={20} />
             招待リンクを発行する

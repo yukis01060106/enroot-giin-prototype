@@ -138,7 +138,7 @@ function PostEditInner() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={() => router.push("/posting")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -191,7 +191,7 @@ function PostEditInner() {
         ) : (
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold"
+            className="flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-line-strong font-semibold"
           >
             <ImageIcon size={18} />
             写真を添付
@@ -200,7 +200,7 @@ function PostEditInner() {
 
         <h2 className="mb-1 mt-4 font-bold">配信先・文面</h2>
 
-        <div className="rounded-card border-2 border-neutral-gray bg-white p-3">
+        <div className="rounded-card border-2 border-line-strong bg-white p-3">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={toFacebook} onChange={(e) => setToFacebook(e.target.checked)} />
             <Share2 size={20} className="text-primary-blue" />
@@ -216,15 +216,15 @@ function PostEditInner() {
               rows={5}
               placeholder="Facebook向けの投稿文"
               autoFocus={!draft}
-              className="mt-2 w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="mt-2 w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           )}
         </div>
 
-        <div className="mt-3 rounded-card border-2 border-neutral-gray bg-white p-3">
+        <div className="mt-3 rounded-card border-2 border-line-strong bg-white p-3">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={toLine} onChange={(e) => setToLine(e.target.checked)} />
-            <MessageCircle size={20} className="text-brand-green" />
+            <MessageCircle size={20} className="text-primary-blue" />
             <span className="font-bold">LINE公式</span>
           </label>
           {toLine && (
@@ -236,7 +236,7 @@ function PostEditInner() {
               }}
               rows={5}
               placeholder="LINE公式向けの投稿文"
-              className="mt-2 w-full rounded-input border border-neutral-gray bg-white p-3 outline-none focus:ring-2 focus:ring-brand-green"
+              className="mt-2 w-full rounded-input border border-line-strong bg-white p-3 outline-none focus:ring-2 focus:ring-primary-blue"
             />
           )}
         </div>
@@ -258,7 +258,7 @@ function PostEditInner() {
                   })
                 }
                 className={`rounded-chip px-3 py-1.5 text-sm font-semibold ${
-                  selected ? "bg-brand-green text-white" : "bg-white text-text-secondary shadow-card"
+                  selected ? "bg-primary-blue text-white" : "bg-white text-text-secondary shadow-card"
                 }`}
               >
                 {tag}
@@ -267,7 +267,7 @@ function PostEditInner() {
           })}
         </div>
 
-        <div className="mt-4 rounded-card border-[1.5px] border-neutral-gray bg-white p-3 shadow-card">
+        <div className="mt-4 rounded-card border-[1.5px] border-line-strong bg-white p-3 shadow-card">
           <div className="flex items-center gap-2 font-bold">
             <ListChecks size={20} className="text-primary-blue" />
             投稿前チェックリスト
@@ -293,7 +293,7 @@ function PostEditInner() {
                 >
                   <span
                     className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-input border-2 ${
-                      checked ? "border-brand-green bg-brand-green text-white" : "border-neutral-gray"
+                      checked ? "border-primary-blue bg-primary-blue text-white" : "border-line-strong"
                     }`}
                   >
                     {checked && <Check size={13} />}
@@ -308,7 +308,7 @@ function PostEditInner() {
         <button
           onClick={() => setShowPreview(true)}
           disabled={!canSubmit}
-          className="mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-neutral-gray font-semibold disabled:opacity-40"
+          className="mt-4 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-line-strong font-semibold disabled:opacity-40"
         >
           <Eye size={18} />
           投稿イメージを見る
@@ -328,7 +328,7 @@ function PostEditInner() {
               <button
                 onClick={() => window.open("https://www.facebook.com/", "_blank", "noopener,noreferrer")}
                 aria-label="Facebookを開く"
-                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-neutral-gray px-3.5 text-text-secondary"
+                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-line-strong px-3.5 text-text-secondary"
               >
                 <ExternalLink size={18} />
               </button>
@@ -339,7 +339,7 @@ function PostEditInner() {
               <button
                 onClick={() => copyText(finalLineContent, "LINE公式")}
                 disabled={!canSubmit}
-                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-brand-green font-semibold text-brand-green disabled:opacity-40"
+                className="flex h-tap-target flex-1 items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue disabled:opacity-40"
               >
                 <Copy size={18} />
                 LINE公式文をコピー
@@ -347,7 +347,7 @@ function PostEditInner() {
               <button
                 onClick={() => window.open("https://manager.line.biz/", "_blank", "noopener,noreferrer")}
                 aria-label="LINE公式アカウント管理画面を開く"
-                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-neutral-gray px-3.5 text-text-secondary"
+                className="flex h-tap-target shrink-0 items-center justify-center rounded-input border border-line-strong px-3.5 text-text-secondary"
               >
                 <ExternalLink size={18} />
               </button>
@@ -361,7 +361,7 @@ function PostEditInner() {
         <button
           onClick={markAsPosted}
           disabled={!canSubmit}
-          className="mt-3 flex h-tap-target w-full items-center justify-center rounded-input bg-brand-green font-bold text-white disabled:opacity-40"
+          className="mt-3 flex h-tap-target w-full items-center justify-center rounded-input bg-primary-blue font-bold text-white disabled:opacity-40"
         >
           投稿済みとして記録する
         </button>
@@ -399,7 +399,7 @@ function PostPreviewOverlay({
   const authorName = useAppStore((s) => s.profile.displayName);
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-scaffold-bg">
-      <header className="flex h-14 shrink-0 items-center gap-2 bg-gradient-primary px-2 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
         <button onClick={onClose} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
@@ -420,7 +420,7 @@ function PostPreviewOverlay({
           <div className="mt-6">
             <SocialCard
               icon={MessageCircle}
-              iconColor="bg-brand-green"
+              iconColor="bg-primary-blue"
               label="LINE公式"
               content={lineContent}
               authorName={authorName}
@@ -454,7 +454,7 @@ function SocialCard({
   return (
     <div>
       <p className="mb-2 font-bold">{label}</p>
-      <div className="rounded-card border-2 border-neutral-gray bg-white">
+      <div className="rounded-card border-2 border-line-strong bg-white">
         <div className="flex items-center gap-2 p-3">
           <span className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${iconColor}`}>
             <Icon size={18} />
@@ -473,7 +473,7 @@ function SocialCard({
             <ImageIcon size={40} className="text-text-secondary" />
           </div>
         )}
-        <hr className="border-neutral-gray" />
+        <hr className="border-line-strong" />
         <div className="flex justify-around p-2 text-text-secondary">
           <span>いいね</span>
           <span>コメント</span>

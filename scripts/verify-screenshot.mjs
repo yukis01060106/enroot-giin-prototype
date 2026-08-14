@@ -14,6 +14,10 @@
  *   5. 報告書・請求書以外の画面は印刷しても本文が出ない
  *   6. 初回だけ、画面の取り扱いについての注意が出る
  *
+ * このうち 1〜4 は lib/deterrence.ts の DETERRENCE_ENABLED で ON/OFF できる。
+ * false のときは「効いていないこと」を確かめる側に切り替える（止めたつもりが
+ * 残っている、の逆パターンを拾うため）。5・6 はフラグと無関係に常に検査する。
+ *
  * 使い方:
  *   npm run build && npm run verify:screenshot
  */
@@ -27,6 +31,10 @@ import { chromium } from "playwright";
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(projectRoot, "out");
 const STORAGE_KEY = "enroot-app-storage";
+
+// 抑止策のON/OFF。実体は lib/deterrence.ts の1行なので、そこから直接読む
+const deterrenceSource = await readFile(path.join(projectRoot, "lib", "deterrence.ts"), "utf8");
+const DETERRENCE_ENABLED = /DETERRENCE_ENABLED\s*=\s*true/.test(deterrenceSource);
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -73,7 +81,7 @@ const seededState = (overrides = {}) => ({
   onboardingComplete: true,
   hasOpenedHome: true,
   isAuthenticated: true,
-  autoLogoutMinutes: null,
+  sessionStartedAt: new Date().toISOString(),
   privacyNoticeAcknowledged: true,
   dataSeeded: true,
   ...overrides,
@@ -97,7 +105,12 @@ async function newSession(state) {
 }
 
 console.log(`\nスクリーンショット抑止策の検証 (${origin})\n`);
-console.log("  ※ OSのスクリーンショット自体はWebから禁止できません。持ち出し経路の遮断だけを見ます\n");
+console.log("  ※ OSのスクリーンショット自体はWebから禁止できません。持ち出し経路の遮断だけを見ます");
+console.log(
+  DETERRENCE_ENABLED
+    ? "  ※ 抑止策は有効（lib/deterrence.ts）。効いていることを確かめます\n"
+    : "  ※ 抑止策は停止中（lib/deterrence.ts）。効いていないことを確かめます\n"
+);
 
 // ===========================================================================
 // 1. 画面を離れたときのマスク
@@ -117,13 +130,20 @@ console.log("1. 画面を離れたときのマスク");
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await page.waitForTimeout(200);
-  if (!(await mask.isVisible().catch(() => false))) fail("タブが隠れてもマスクが出ない");
-  else pass("タブが隠れるとマスクが出る");
+  const maskedWhileHidden = await mask.isVisible().catch(() => false);
 
-  // 名前など画面の中身がマスクの上から見えていないこと
-  const leaked = await page.getByText("田中太郎").first().isVisible().catch(() => false);
-  if (leaked) fail("マスクが出ていても画面の内容が見えている");
-  else pass("マスク中は画面の内容が見えない");
+  if (DETERRENCE_ENABLED) {
+    if (!maskedWhileHidden) fail("タブが隠れてもマスクが出ない");
+    else pass("タブが隠れるとマスクが出る");
+
+    // 名前など画面の中身がマスクの上から見えていないこと
+    const leaked = await page.getByText("田中太郎").first().isVisible().catch(() => false);
+    if (leaked) fail("マスクが出ていても画面の内容が見えている");
+    else pass("マスク中は画面の内容が見えない");
+  } else {
+    if (maskedWhileHidden) fail("抑止策は停止中なのにマスクが出る");
+    else pass("タブが隠れてもマスクは出ない（停止中）");
+  }
 
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
@@ -131,7 +151,7 @@ console.log("1. 画面を離れたときのマスク");
   });
   await page.waitForTimeout(200);
   if (await mask.isVisible().catch(() => false)) fail("画面に戻ってもマスクが消えない");
-  else pass("画面に戻るとマスクが消える");
+  else pass("画面に戻るとマスクは出ていない");
 
   await context.close();
 }
@@ -145,12 +165,17 @@ console.log("\n2. 選択とコピーの制限");
   await page.goto(`${origin}/todo/`, { waitUntil: "networkidle" });
 
   const bodyUserSelect = await page.evaluate(() => getComputedStyle(document.body).userSelect);
-  if (bodyUserSelect !== "none") fail(`本文が選択できてしまう（user-select: ${bodyUserSelect}）`);
-  else pass("本文は選択できない");
+  if (DETERRENCE_ENABLED) {
+    if (bodyUserSelect !== "none") fail(`本文が選択できてしまう（user-select: ${bodyUserSelect}）`);
+    else pass("本文は選択できない");
+  } else {
+    if (bodyUserSelect === "none") fail("抑止策は停止中なのに本文を選択できない");
+    else pass("本文を選択できる（停止中）");
+  }
 
   // 入力欄は必ず選択・編集できること（ここまで止めると文字入力自体ができなくなる）
   await page.getByRole("button", { name: "やることを追加する" }).click();
-  const input = page.getByPlaceholder("内容");
+  const input = page.getByPlaceholder("タイトル");
   const inputUserSelect = await input.evaluate((el) => getComputedStyle(el).userSelect);
   if (inputUserSelect === "none") fail("入力欄まで選択できなくなっている");
   else pass("入力欄は選択できる");
@@ -170,8 +195,13 @@ console.log("\n2. 選択とコピーの制限");
     const field = document.querySelector("input, textarea");
     return { onBody: fire(document.body), onInput: field ? fire(field) : null };
   });
-  if (!contextResults.onBody) fail("右クリックのコンテキストメニューが止まっていない");
-  else pass("右クリックのメニューが出ない");
+  if (DETERRENCE_ENABLED) {
+    if (!contextResults.onBody) fail("右クリックのコンテキストメニューが止まっていない");
+    else pass("右クリックのメニューが出ない");
+  } else {
+    if (contextResults.onBody) fail("抑止策は停止中なのに右クリックが止まっている");
+    else pass("右クリックのメニューが出る（停止中）");
+  }
   if (contextResults.onInput !== false) fail("入力欄の上でも右クリックを止めている（貼り付けができなくなる）");
   else pass("入力欄の上では右クリックできる");
 
@@ -185,8 +215,13 @@ console.log("\n2. 選択とコピーの制限");
     const field = document.querySelector("input, textarea");
     return { fromBody: fire(document.body), fromInput: field ? fire(field) : null };
   });
-  if (!copyResults.fromBody) fail("本文のコピーが止まっていない");
-  else pass("本文はコピーできない");
+  if (DETERRENCE_ENABLED) {
+    if (!copyResults.fromBody) fail("本文のコピーが止まっていない");
+    else pass("本文はコピーできない");
+  } else {
+    if (copyResults.fromBody) fail("抑止策は停止中なのに本文のコピーが止まっている");
+    else pass("本文をコピーできる（停止中）");
+  }
   if (copyResults.fromInput !== false) fail("入力欄からのコピーまで止めている");
   else pass("入力欄からはコピーできる");
 
@@ -234,7 +269,7 @@ console.log("\n3. 印刷の制限");
    */
   await page.goto(`${origin}/todo/`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "やることを追加する" }).click();
-  await page.getByPlaceholder("内容").waitFor({ timeout: 5000 });
+  await page.getByPlaceholder("タイトル").waitFor({ timeout: 5000 });
   if (await printsBody()) fail("ダイアログを開いたまま印刷すると中身が出てしまう");
   else pass("ダイアログを開いたままでも印刷では出ない");
 
@@ -362,4 +397,8 @@ if (failures.length > 0) {
   console.error(`\nスクリーンショット抑止策の不備: ${failures.length}件\n`);
   process.exit(1);
 }
-console.log("\nマスク・選択/コピー制限・印刷制限・初回の注意はすべて期待どおり\n");
+console.log(
+  DETERRENCE_ENABLED
+    ? "\nマスク・選択/コピー制限・印刷制限・初回の注意はすべて期待どおり\n"
+    : "\n抑止策（マスク・選択/コピー制限）は停止中。印刷制限・初回の注意は期待どおり動いている\n"
+);
