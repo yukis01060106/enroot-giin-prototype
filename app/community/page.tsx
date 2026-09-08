@@ -2,14 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { NekkoSection } from "@/components/contacts/NekkoSection";
+import { SuspenseBoundary } from "@/components/SuspenseBoundary";
+import { useDetailId } from "@/lib/useDetailId";
+import { CommunityListView } from "@/components/community/CommunityListView";
+import { CommunityDetailView } from "@/components/community/CommunityDetailView";
 
-/**
- * 「ねっこの会」は元々/contactsのサブタブだったが、名刺管理（連絡先）と
- * コミュニティ活動は別物なので独立ルートに分離した。
- */
-export default function CommunityPage() {
+function CommunityInner() {
   const router = useRouter();
+  const groupId = useDetailId();
+
+  if (groupId) {
+    return <CommunityDetailView groupId={groupId} />;
+  }
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
@@ -18,9 +23,16 @@ export default function CommunityPage() {
         </button>
         <h1 className="text-lg font-bold">コミュニティ</h1>
       </header>
-      <div className="flex-1 overflow-y-auto">
-        <NekkoSection />
-      </div>
+
+      <CommunityListView />
     </div>
+  );
+}
+
+export default function CommunityPage() {
+  return (
+    <SuspenseBoundary>
+      <CommunityInner />
+    </SuspenseBoundary>
   );
 }

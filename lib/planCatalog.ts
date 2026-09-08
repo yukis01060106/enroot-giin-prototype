@@ -21,7 +21,7 @@ export const planCatalog: PlanCatalogEntry[] = [
     price: "¥0 / 月",
     features: [
       `記録 月${planLimits.free.records}件まで`,
-      `名刺管理 ${planLimits.free.persons}件まで`,
+      `つながり ${planLimits.free.persons}件まで`,
       "AI秘書チャット",
       "SNS発信下書き作成",
     ],
@@ -33,7 +33,7 @@ export const planCatalog: PlanCatalogEntry[] = [
     price: "¥980 / 月",
     features: [
       `記録 月${planLimits.light.records}件まで`,
-      `名刺管理 ${planLimits.light.persons}件まで`,
+      `つながり ${planLimits.light.persons}件まで`,
       "名刺・レシートのOCR自動読み取り",
       "議会準備（一般質問）",
       "LINE公式の下書き作成",
@@ -46,7 +46,7 @@ export const planCatalog: PlanCatalogEntry[] = [
     price: "¥2,980 / 月",
     features: [
       `記録 月${planLimits.standard.records}件まで`,
-      "名刺管理 無制限",
+      "つながり 無制限",
       "議会準備（一般質問・視察報告・政活費報告・住民相談管理）",
       "経費の按分設定・自治体費目プリセット",
       "LINE公式 配信最適化シミュレーター",

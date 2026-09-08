@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ArrowLeft, Camera, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, IdCard, Share2, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
 import { resolveMunicipality } from "@/lib/postingAiService";
 import { genders, genderLabels, parseTermYears, type Gender } from "@/types/models";
+import { BusinessCardFrame } from "@/components/profile/BusinessCardFrame";
+import { AddConnectionDialog } from "@/components/contacts/AddConnectionDialog";
 
 export default function ProfileEditPage() {
   const router = useRouter();
@@ -24,6 +26,7 @@ export default function ProfileEditPage() {
   const [birthday, setBirthday] = useState(profile.birthday ?? "");
   const [gender, setGender] = useState<Gender | "">(profile.gender ?? "");
   const [photo, setPhoto] = useState(profile.avatarPhotoUrl);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -75,7 +78,36 @@ export default function ProfileEditPage() {
       </header>
 
       <div className="content-form flex-1 overflow-y-auto p-4">
-        <p className="mb-2 font-bold">顔写真</p>
+        <p className="mb-2 font-bold">自分の名刺</p>
+        <BusinessCardFrame>
+          <div className="relative flex items-center gap-1.5">
+            <IdCard size={17} />
+            <span className="text-xs font-bold tracking-[0.15em]">MY CARD</span>
+          </div>
+          <div className="relative mt-5 flex items-center gap-4">
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo} alt="" className="h-16 w-16 shrink-0 rounded-card object-cover" />
+            ) : (
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-card bg-white/15 text-2xl font-bold">
+                {name.slice(0, 1) || "?"}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-2xl font-bold">{name || "未設定"}</p>
+              <p className="truncate text-sm text-white/85">{council || "未設定"}</p>
+            </div>
+          </div>
+        </BusinessCardFrame>
+        <button
+          onClick={() => setShareDialogOpen(true)}
+          className="mt-2.5 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-primary-blue font-semibold text-primary-blue"
+        >
+          <Share2 size={18} />
+          名刺を共有する
+        </button>
+
+        <p className="mb-2 mt-6 font-bold">顔写真</p>
         <p className="mb-2 text-sm text-text-secondary">
           ねっこの会のデジタル会員証にも同じ写真が表示されます
         </p>
@@ -260,6 +292,8 @@ export default function ProfileEditPage() {
           保存する
         </button>
       </div>
+
+      <AddConnectionDialog open={shareDialogOpen} onOpenChange={setShareDialogOpen} />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
+import { isHoliday } from "@/lib/holidays";
 import { formatHM, toYmd } from "@/lib/formatDate";
 import { memoHeadline, type MemoModel, type ScheduleModel } from "@/types/models";
 
@@ -169,7 +170,9 @@ export function TimeGridCalendar({
               className="flex flex-1 flex-col items-center gap-0.5 border-l border-line py-1.5"
             >
               <span
-                className={`text-[11px] ${weekday === 0 ? "text-error" : weekday === 6 ? "text-primary-blue" : "text-text-secondary"}`}
+                className={`text-[11px] ${
+                  weekday === 0 || isHoliday(day) ? "text-error" : weekday === 6 ? "text-primary-blue" : "text-text-secondary"
+                }`}
               >
                 {weekdayJa[weekday]}
               </span>

@@ -25,13 +25,22 @@ export default function UsageReportPage() {
   const router = useRouter();
   const records = useAppStore((s) => s.records);
   const persons = useAppStore((s) => s.persons);
+  const connections = useAppStore((s) => s.connections);
   const weeklyFacebookCount = useAppStore((s) => s.weeklyFacebookCount);
   const weeklyLineCount = useAppStore((s) => s.weeklyLineCount);
   const monthExpenseTotal = useThisMonthExpenseTotal();
   const monthExpenseByCategory = useThisMonthExpensesByCategory();
 
   const monthRecords = useMemo(() => records.filter((r) => isThisMonth(r.createdAt)), [records]);
+  // 「つながり」は、これまでどおりの名刺（persons）とメールアドレスで交換した
+  // アプリ利用者（connections）の合計で数える（つながり機能はこの2つを併せ持つため）。
   const monthPersons = useMemo(() => persons.filter((p) => isThisMonth(p.createdAt)), [persons]);
+  const monthConnections = useMemo(
+    () => connections.filter((c) => isThisMonth(c.connectedAt)),
+    [connections]
+  );
+  const totalConnectionsCount = persons.length + connections.length;
+  const monthConnectionsCount = monthPersons.length + monthConnections.length;
   const now = new Date();
 
   return (
@@ -58,8 +67,8 @@ export default function UsageReportPage() {
           </div>
           <div className="rounded-card bg-white p-4 shadow-card">
             <IdCard size={22} className="text-primary-blue" />
-            <p className="mt-2 text-2xl font-bold">{monthPersons.length}件</p>
-            <p className="text-sm text-text-secondary">今月増えた繋がり</p>
+            <p className="mt-2 text-2xl font-bold">{monthConnectionsCount}件</p>
+            <p className="text-sm text-text-secondary">今月増えたつながり</p>
           </div>
           <div className="rounded-card bg-white p-4 shadow-card">
             <Megaphone size={22} className="text-accent-rose" />
@@ -94,8 +103,8 @@ export default function UsageReportPage() {
             <span className="font-semibold">{records.length}件</span>
           </div>
           <div className="flex justify-between py-1">
-            <span>累計の名刺管理件数</span>
-            <span className="font-semibold">{persons.length}件</span>
+            <span>累計のつながり件数</span>
+            <span className="font-semibold">{totalConnectionsCount}件</span>
           </div>
         </div>
       </div>

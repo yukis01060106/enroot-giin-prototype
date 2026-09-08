@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { BusinessCardFrame as MembershipCardFrame } from "@/components/profile/BusinessCardFrame";
 
 const NEKKO_SCHEDULE_TITLE = "ねっこの会 〜議員の和〜";
 
@@ -54,21 +55,6 @@ function MembershipCardAvatar({ photoUrl, onPick }: { photoUrl?: string; onPick:
         <Camera size={13} />
       </span>
     </button>
-  );
-}
-
-/**
- * 会員証と同じ見た目の枠を共有するための土台。
- *
- * 以前はグラデーションに装飾円と斜めのシャインを重ねた「カードらしい」見た目
- * だったが、単色の面に下端を濃い青で締める形へ揃えた。装飾を外しても会員証で
- * あることは中の文字（会員番号・氏名）が担うので、意味は失われない。
- */
-function MembershipCardFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="relative overflow-hidden rounded-card border-b-[3px] border-blue-dark bg-primary-blue p-5 text-white">
-      {children}
-    </div>
   );
 }
 

@@ -34,6 +34,23 @@ export interface PersonModel {
   tags: string[];
   lastContactAt?: string; // ISO 8601
   createdAt: string;
+  /** 名刺撮影フローで撮った実際の名刺画像（data URL）。手入力・声で追加した人物には無い。 */
+  cardPhotoUrl?: string;
+}
+
+/**
+ * 「つながり」タブのうち、メールアドレスで名刺交換したアプリ利用者側。
+ * 手入力・撮影・声で追加する PersonModel（その他の名刺タブ）とは別に持つ
+ * （相手も本アプリのプロフィールを持つ前提のため、フィールドの形が違う）。
+ */
+export interface ConnectionModel {
+  id: string;
+  userId: string;
+  name: string;
+  councilName?: string;
+  email: string;
+  avatarPhotoUrl?: string;
+  connectedAt: string;
 }
 
 /** 投票日・公示日としてカレンダーに登録された予定は、公職選挙法対応のため
@@ -381,6 +398,47 @@ export interface GikaiTemplateModel {
   templateName: string;
   councilName?: string;
   body: string;
+  createdAt: string;
+}
+
+export type CommunityRole = "organizer" | "manager" | "member";
+
+export const communityRoleLabels: Record<CommunityRole, string> = {
+  organizer: "主催者",
+  manager: "運営メンバー",
+  member: "一般参加者",
+};
+
+export interface CommunityMemberModel {
+  id: string;
+  name: string;
+  role: CommunityRole;
+}
+
+/**
+ * コミュニティの「会」。
+ *
+ * myRole は、この会における自分の役職を直接持つ。実在の複数ユーザーを
+ * 扱わないモックのため、「自分が作った会では主催者、他人主催の会
+ * （例：ねっこの会）では一般参加者」という単純なルールで決める。
+ */
+export interface CommunityGroupModel {
+  id: string;
+  userId: string;
+  name: string;
+  description?: string;
+  meetingUrl?: string;
+  myRole: CommunityRole;
+  members: CommunityMemberModel[];
+  createdAt: string;
+}
+
+export interface CommunityChatMessageModel {
+  id: string;
+  groupId: string;
+  authorName: string;
+  isMe: boolean;
+  content: string;
   createdAt: string;
 }
 

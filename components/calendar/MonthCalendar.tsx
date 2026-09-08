@@ -1,5 +1,7 @@
 "use client";
 
+import { getHolidayName } from "@/lib/holidays";
+
 const weekdayJa = ["日", "月", "火", "水", "木", "金", "土"];
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -64,10 +66,17 @@ export function MonthCalendar({
           const isToday = isSameDay(day, today);
           const isSelected = isSameDay(day, selectedDay);
           const weekday = day.getDay();
-          // 土日は数字を色分け（日本のカレンダーUIの慣習）。選択中/今日はそちらの
+          const holidayName = inMonth ? getHolidayName(day) : null;
+          // 土日・祝日は数字を色分け（日本のカレンダーUIの慣習）。選択中/今日はそちらの
           // 色を優先し、月外の日はどのみち薄グレーのままにする。
           const weekendColor =
-            inMonth && !isSelected && !isToday ? (weekday === 0 ? "text-error" : weekday === 6 ? "text-primary-blue" : "") : "";
+            inMonth && !isSelected && !isToday
+              ? weekday === 0 || holidayName
+                ? "text-error"
+                : weekday === 6
+                  ? "text-primary-blue"
+                  : ""
+              : "";
           return (
             <button
               key={i}
@@ -88,6 +97,11 @@ export function MonthCalendar({
                 {day.getDate()}
               </span>
               <span className={`h-1 w-1 rounded-full ${hasEvents(day) ? "bg-accent-crimson" : "bg-transparent"}`} />
+              {holidayName && (
+                <span className="w-full truncate px-0.5 text-center text-[8px] leading-none text-error">
+                  {holidayName}
+                </span>
+              )}
             </button>
           );
         })}

@@ -26,7 +26,7 @@ export default function TagSettingsPage() {
         <button onClick={() => router.push("/contacts")} aria-label="戻る" className="rounded-full p-2">
           <ArrowLeft size={20} />
         </button>
-        <h1 className="text-lg font-bold">名刺管理のタグ設定</h1>
+        <h1 className="text-lg font-bold">つながりのタグ設定</h1>
       </header>
 
       <div className="content-form flex-1 overflow-y-auto p-4">

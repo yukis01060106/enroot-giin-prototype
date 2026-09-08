@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Clock } from "lucide-react";
+import { Clock, Link2 } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
 import { googleCalendarService } from "@/lib/googleCalendarService";
@@ -71,7 +71,9 @@ export function AddScheduleDialog({
   const updateSchedule = useAppStore((s) => s.updateSchedule);
   const removeSchedule = useAppStore((s) => s.removeSchedule);
   const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
   const [location, setLocation] = useState("");
+  const [meetingUrl, setMeetingUrl] = useState("");
   const [startTime, setStartTime] = useState(roundedNow);
   const [endTime, setEndTime] = useState(() => fromMinutes(toMinutes(roundedNow()) + 60));
   const [scheduleType, setScheduleType] = useState<ScheduleSpecialType | null>(null);
@@ -89,6 +91,7 @@ export function AddScheduleDialog({
   function reset() {
     setTitle("");
     setLocation("");
+    setMeetingUrl("");
     const s = initialStartTime ?? roundedNow();
     setStartTime(s);
     setEndTime(fromMinutes(toMinutes(s) + 60));
@@ -108,6 +111,7 @@ export function AddScheduleDialog({
       if (editingSchedule) {
         setTitle(editingSchedule.title);
         setLocation(editingSchedule.location ?? "");
+        setMeetingUrl(editingSchedule.meetingUrl ?? "");
         setStartTime(toTimeValue(editingSchedule.startAt));
         setEndTime(
           editingSchedule.endAt
@@ -163,6 +167,7 @@ export function AddScheduleDialog({
         startAt,
         endAt,
         scheduleType,
+        meetingUrl: meetingUrl.trim() || null,
       });
       reset();
       onOpenChange(false);
@@ -177,6 +182,7 @@ export function AddScheduleDialog({
       startAt,
       endAt,
       scheduleType: scheduleType ?? undefined,
+      meetingUrl: meetingUrl.trim() || undefined,
     });
     if (googleCalendarService.isConnected()) {
       void googleCalendarService.pushEvent(created);
@@ -273,12 +279,31 @@ export function AddScheduleDialog({
         )}
       </div>
 
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        rows={3}
+        placeholder="内容（任意）"
+        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+      />
+
       <input
         value={location}
         onChange={(e) => setLocation(e.target.value)}
         placeholder="場所（任意）"
         className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
+
+      <div className="flex h-tap-target items-center gap-1.5 rounded-input border border-line-strong bg-white px-2.5">
+        <Link2 size={16} className="shrink-0 text-primary-blue" />
+        <input
+          type="url"
+          value={meetingUrl}
+          onChange={(e) => setMeetingUrl(e.target.value)}
+          placeholder="会議URL（任意）"
+          className="w-full bg-transparent text-sm outline-none"
+        />
+      </div>
 
       <div className="flex items-end gap-2">
         <label className="flex-1">

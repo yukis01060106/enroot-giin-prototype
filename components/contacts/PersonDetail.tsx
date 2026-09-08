@@ -61,9 +61,14 @@ export function PersonDetail({ personId }: { personId: string }) {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="rounded-card bg-white p-4 shadow-card">
           <div className="flex items-center gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-blue/12 text-xl font-bold text-primary-blue">
-              {person.name.slice(0, 1) || "?"}
-            </span>
+            {person.cardPhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={person.cardPhotoUrl} alt="" className="h-14 w-14 shrink-0 rounded-input object-cover" />
+            ) : (
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-blue/12 text-xl font-bold text-primary-blue">
+                {person.name.slice(0, 1) || "?"}
+              </span>
+            )}
             <div className="min-w-0">
               <p className="text-lg font-bold">{person.name}</p>
               {(person.organization || person.title) && (

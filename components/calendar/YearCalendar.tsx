@@ -1,5 +1,7 @@
 "use client";
 
+import { isHoliday } from "@/lib/holidays";
+
 const weekdayJa = ["日", "月", "火", "水", "木", "金", "土"];
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -69,7 +71,9 @@ export function YearCalendar({
                         ? "bg-light-green font-bold text-white"
                         : hasEvents(day)
                           ? "bg-blue-weak font-bold text-primary-blue"
-                          : "text-text-primary"
+                          : day.getDay() === 0 || isHoliday(day)
+                            ? "text-error"
+                            : "text-text-primary"
                     }`}
                   >
                     {day.getDate()}

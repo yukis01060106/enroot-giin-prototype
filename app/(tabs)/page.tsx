@@ -19,6 +19,7 @@ import {
   Clock,
   FileText,
   ListTodo,
+  ClipboardList,
   ChevronRight,
 } from "lucide-react";
 import { SecretaryAvatar } from "@/components/SecretaryAvatar";
@@ -46,12 +47,16 @@ const featureRows = [
   // href が null の行だけが記録シート（音声・文字・写真）を開く。/record への
   // 入口はここ1つなので、メモを独立した画面に出したあともこの行は残す。
   { icon: Mic, label: "音声・写真で記録", desc: "話した内容をAIが仕分ける", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: null },
-  { icon: IdCard, label: "名刺管理", desc: "交換した名刺と連絡の履歴", color: "text-brand-green", bg: "bg-brand-green/12", href: "/contacts" },
+  { icon: IdCard, label: "つながり", desc: "他の議員や交換した名刺の管理", color: "text-brand-green", bg: "bg-brand-green/12", href: "/contacts" },
   { icon: MapPinned, label: "町民管理", desc: "戸別訪問の記録と地図", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/residents" },
   { icon: Megaphone, label: "SNS発信", desc: "投稿の下書きと発信の記録", color: "text-accent-rose", bg: "bg-accent-rose/12", href: "/posting" },
   { icon: Receipt, label: "経費", desc: "政務活動費の集計と報告書", color: "text-accent-amber", bg: "bg-accent-amber/12", href: "/expense" },
   { icon: Trees, label: "コミュニティ", desc: "他の議員との情報交換", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/community" },
   { icon: Video, label: "オンライン会議", desc: "URLの発行と議事録の作成", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: "/meetings" },
+  // ナビゲーションバーが5項目までのため議会準備はここでのみ開く（ナビからは外した）。
+  { icon: ClipboardList, label: "議会準備", desc: "本会議・委員会に向けた準備", color: "text-primary-blue", bg: "bg-blue-weak", href: "/council-prep" },
+  // 設定画面の「マイデータ」セクションを廃止し、こちらへ移設した。
+  { icon: FileText, label: "活用レポート", desc: "メモ・つながり・投稿・経費の月次サマリー", color: "text-accent-amber", bg: "bg-accent-amber/12", href: "/settings/report" },
 ] as const;
 
 export default function HomePage() {
@@ -123,7 +128,7 @@ export default function HomePage() {
           </>
         )}
 
-        <h2 className="mb-2 mt-5 sec-title">できること</h2>
+        <h2 className="mb-2 mt-5 sec-title">メニュー</h2>
         <div className="divide-y divide-line overflow-hidden rounded-card bg-white shadow-card">
           {featureRows.map(({ icon: Icon, label, desc, color, bg, href }) => {
             const inner = (

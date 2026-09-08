@@ -7,6 +7,7 @@ import { MockDataNotice } from "@/components/MockDataNotice";
 import { useAppStore } from "@/store/appStore";
 import { extractReceiptText } from "@/lib/receiptOcrService";
 import { classifyBusinessCardText } from "@/lib/businessCardClassify";
+import { fileToDownscaledDataUrl, PROFILE_PHOTO_OPTIONS } from "@/lib/imageDataUrl";
 import { showToast } from "@/lib/notReady";
 
 const mockCards = [
@@ -29,6 +30,7 @@ export default function ContactScanPage() {
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState(false);
   const [usedRealOcr, setUsedRealOcr] = useState(false);
+  const [cardPhotoUrl, setCardPhotoUrl] = useState<string | undefined>(undefined);
   const [name, setName] = useState("");
   const [organization, setOrganization] = useState("");
   const [title, setTitle] = useState("");
@@ -47,6 +49,13 @@ export default function ContactScanPage() {
         reader.onload = () => resolve(reader.result as string);
         reader.readAsDataURL(file);
       });
+      // 一覧・詳細に出す用のサムネイルはOCR送信用の生画像とは別に縮小しておく
+      // （スマホ撮影のまま保存するとlocalStorageの5MB上限をすぐ超えるため）。
+      try {
+        setCardPhotoUrl(await fileToDownscaledDataUrl(file, PROFILE_PHOTO_OPTIONS));
+      } catch {
+        // 縮小に失敗しても名刺のOCR自体は続行する。サムネイルは丸アイコンにフォールバックする。
+      }
       const base64 = dataUrl.split(",")[1] ?? "";
       const text = await extractReceiptText(base64);
       const classified = classifyBusinessCardText(text);
@@ -83,6 +92,7 @@ export default function ContactScanPage() {
       title: title.trim() || undefined,
       phone: phone.trim() || undefined,
       email: email.trim() || undefined,
+      cardPhotoUrl,
     });
     router.push(`/contacts?id=${person.id}`);
     showToast("名刺を保存しました");

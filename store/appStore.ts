@@ -7,6 +7,10 @@ import { toYmd } from "@/lib/formatDate";
 import { googleCalendarService } from "@/lib/googleCalendarService";
 import type {
   BenchmarkAccountModel,
+  CommunityChatMessageModel,
+  CommunityGroupModel,
+  CommunityRole,
+  ConnectionModel,
   ExpenseModel,
   GikaiTemplateModel,
   MemoModel,
@@ -157,6 +161,8 @@ export const planLimits: Record<PlanTier, { records: number; persons: number }> 
 interface AppState {
   records: RecordModel[];
   persons: PersonModel[];
+  /** 「つながり」タブのうち、メールアドレスで名刺交換したアプリ利用者側（personsとは別）。 */
+  connections: ConnectionModel[];
   schedules: ScheduleModel[];
   todos: TodoModel[];
   /**
@@ -167,6 +173,10 @@ interface AppState {
   expenses: ExpenseModel[];
   postDrafts: PostDraftModel[];
   benchmarkAccounts: BenchmarkAccountModel[];
+  /** コミュニティの「会」。ねっこの会もこの中の1件として扱う（seedDataで投入）。 */
+  communityGroups: CommunityGroupModel[];
+  /** コミュニティのグループチャット。会ごとに groupId で絞り込む。 */
+  communityChatMessages: CommunityChatMessageModel[];
   weeklyFacebookCount: number;
   weeklyLineCount: number;
   profile: UserProfileModel;
@@ -373,19 +383,23 @@ interface AppState {
   setRecordRelatedPerson: (recordId: string, personId: string | null) => void;
   addSchedule: (params: {
     title: string;
+    content?: string;
     location?: string;
     startAt: string;
     endAt?: string;
     scheduleType?: ScheduleSpecialType;
+    meetingUrl?: string;
   }) => ScheduleModel;
   updateSchedule: (
     id: string,
     params: {
       title?: string;
+      content?: string;
       location?: string;
       startAt?: string;
       endAt?: string | null;
       scheduleType?: ScheduleSpecialType | null;
+      meetingUrl?: string | null;
     }
   ) => void;
   removeSchedule: (id: string) => void;
@@ -437,12 +451,16 @@ interface AppState {
     phone?: string;
     email?: string;
     memo?: string;
+    cardPhotoUrl?: string;
   }) => PersonModel;
   updatePerson: (
     id: string,
     params: { name?: string; organization?: string; title?: string; phone?: string; email?: string; memo?: string }
   ) => void;
   removePerson: (id: string) => void;
+  /** メールアドレスから決定的にダミープロフィールを生成し、即座に「つながり」に加える（承認フローなし）。 */
+  addConnection: (email: string) => ConnectionModel;
+  removeConnection: (id: string) => void;
   /** 「そろそろ連絡」リマインドの唯一の解消手段。これがないと一度しきい値を
    * 超えた人物が永久にリマインドされ続けてしまう。 */
   logContact: (id: string) => void;
@@ -463,6 +481,22 @@ interface AppState {
   addPostDraft: (params: { content: string; lineContent?: string; sourceSummary?: string }) => PostDraftModel;
   removePostDraft: (id: string) => void;
 
+  /**
+   * コミュニティの「会」を作成する。作成者は必ず主催者になる
+   * （複数ユーザーを扱わないモックのため、会ごとの自分の役職を直接持たせる）。
+   */
+  addCommunityGroup: (params: { name: string; description?: string; meetingUrl?: string }) => CommunityGroupModel;
+  updateCommunityGroup: (
+    id: string,
+    params: { name?: string; description?: string; meetingUrl?: string | null }
+  ) => void;
+  removeCommunityGroup: (id: string) => void;
+  addCommunityMember: (groupId: string, name: string, role: CommunityRole) => void;
+  removeCommunityMember: (groupId: string, memberId: string) => void;
+  /** 他メンバーの役職変更。呼び出し側（UI）で主催者のみに限定する。 */
+  updateCommunityMemberRole: (groupId: string, memberId: string, role: CommunityRole) => void;
+  addCommunityChatMessage: (params: { groupId: string; content: string }) => void;
+
   // 派生ゲッター（Dartのgetterと同じくFlutter版は毎回計算、メモ化はしない）
   meetings: () => ScheduleModel[];
   todaySchedules: () => ScheduleModel[];
@@ -479,6 +513,15 @@ function daysSinceLastContact(person: PersonModel): number | undefined {
   const diffMs = Date.now() - new Date(person.lastContactAt).getTime();
   return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 }
+
+/** メールアドレスでの名刺交換（つながり追加）で使うダミー相手プロフィール。 */
+const MOCK_CONNECTION_PROFILES = [
+  { name: "佐々木 涼子", councilName: "久留米市議会" },
+  { name: "松本 大輔", councilName: "柳川市議会" },
+  { name: "井上 陽菜", councilName: "八女市議会" },
+  { name: "中島 亮太", councilName: "筑後市議会" },
+  { name: "岡田 真由", councilName: "みやま市議会" },
+] as const;
 
 function mockMeetUrl(): string {
   const seg = (n: number) =>
@@ -502,6 +545,7 @@ function mockZoomUrl(): string {
 function emptyData() {
   return {
     persons: [] as PersonModel[],
+    connections: [] as ConnectionModel[],
     records: [] as RecordModel[],
     schedules: [] as ScheduleModel[],
     todos: [] as TodoModel[],
@@ -509,6 +553,8 @@ function emptyData() {
     expenses: [] as ExpenseModel[],
     postDrafts: [] as PostDraftModel[],
     benchmarkAccounts: [] as BenchmarkAccountModel[],
+    communityGroups: [] as CommunityGroupModel[],
+    communityChatMessages: [] as CommunityChatMessageModel[],
     gikaiTemplates: [] as GikaiTemplateModel[],
     residents: [] as ResidentModel[],
     secretaryMessages: [] as SecretaryMessageModel[],
@@ -811,6 +857,47 @@ function seedData(profile: UserProfileModel, userId: string) {
     },
   ];
 
+  /*
+   * ねっこの会を汎用コミュニティ機能の1件としてシードする。自分が作った会
+   * ではないので myRole は一般参加者。役職の異なるダミー参加者を数名混ぜて、
+   * 参加者一覧・役職バッジの見た目を最初から確認できるようにする。
+   */
+  const communityGroups: Seed<CommunityGroupModel>[] = [
+    {
+      id: "cg_nekko",
+      name: "ねっこの会 〜議員の和〜",
+      description: "近隣自治体の若手議員同士の、気軽なオンライン座談会",
+      meetingUrl: "https://zoom.us/j/1234567890",
+      myRole: "member",
+      members: [
+        { id: "cgm1", name: "佐藤 一郎", role: "organizer" },
+        { id: "cgm2", name: "鈴木 花子", role: "manager" },
+        { id: "cgm3", name: "高橋 健", role: "member" },
+        { id: "cgm4", name: "田中 美咲", role: "member" },
+      ],
+      createdAt: daysAgo(200),
+    },
+  ];
+
+  const communityChatMessages: CommunityChatMessageModel[] = [
+    {
+      id: "ccm1",
+      groupId: "cg_nekko",
+      authorName: "佐藤 一郎",
+      isMe: false,
+      content: "次回のねっこの会、テーマは「視察報告書のまとめ方」でいきましょう！",
+      createdAt: daysAgo(3),
+    },
+    {
+      id: "ccm2",
+      groupId: "cg_nekko",
+      authorName: "鈴木 花子",
+      isMe: false,
+      content: "了解です。うちの会派で作ったフォーマットも共有しますね。",
+      createdAt: daysAgo(2),
+    },
+  ];
+
   const gikaiTemplates: Seed<GikaiTemplateModel>[] = [
     {
       id: "tmpl1",
@@ -835,6 +922,8 @@ function seedData(profile: UserProfileModel, userId: string) {
     expenses: own(expenses),
     postDrafts: own(postDrafts),
     benchmarkAccounts: own(benchmarkAccounts),
+    communityGroups: own(communityGroups),
+    communityChatMessages,
     weeklyFacebookCount: 1,
     weeklyLineCount: 0,
     profile,
@@ -1166,7 +1255,7 @@ export const useAppStore = create<AppState>()(
       // 投票日・公示日をspecialSchedulesへ二重に書く処理は撤去した。
       // schedules自体が永続化されるようになり、退避先を持つ意味が無くなったため
       // （specialSchedulesはv0データの引き継ぎ専用フィールドとして残っている）。
-      addSchedule: ({ title, location, startAt, endAt, scheduleType }) => {
+      addSchedule: ({ title, location, startAt, endAt, scheduleType, meetingUrl }) => {
         const schedule: ScheduleModel = {
           id: `manual_s_${Date.now()}`,
           userId: get().ensureUserId(),
@@ -1175,6 +1264,7 @@ export const useAppStore = create<AppState>()(
           startAt,
           endAt,
           scheduleType,
+          meetingUrl,
         };
         set((state) => ({ schedules: [...state.schedules, schedule] }));
         // 呼び出し側が後からこの予定を追える（IDで）ようにして返す。
@@ -1196,6 +1286,7 @@ export const useAppStore = create<AppState>()(
                   ...(params.endAt !== undefined && { endAt: params.endAt ?? undefined }),
                   // 投票日・公示日から通常の予定へ戻せるよう、null を受け付ける
                   ...(params.scheduleType !== undefined && { scheduleType: params.scheduleType ?? undefined }),
+                  ...(params.meetingUrl !== undefined && { meetingUrl: params.meetingUrl ?? undefined }),
                 }
               : s
           ),
@@ -1316,6 +1407,79 @@ export const useAppStore = create<AppState>()(
           benchmarkAccounts: state.benchmarkAccounts.filter((b) => b.id !== id),
         })),
 
+      addCommunityGroup: ({ name, description, meetingUrl }) => {
+        const group: CommunityGroupModel = {
+          id: `cg_${Date.now()}`,
+          userId: get().ensureUserId(),
+          name,
+          description,
+          meetingUrl,
+          // 複数ユーザーを扱わないモックのため、作成者は必ず主催者になる
+          myRole: "organizer",
+          members: [],
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ communityGroups: [...state.communityGroups, group] }));
+        return group;
+      },
+
+      updateCommunityGroup: (id, params) =>
+        set((state) => ({
+          communityGroups: state.communityGroups.map((g) =>
+            g.id === id
+              ? {
+                  ...g,
+                  ...(params.name !== undefined && { name: params.name }),
+                  ...(params.description !== undefined && { description: params.description || undefined }),
+                  ...(params.meetingUrl !== undefined && { meetingUrl: params.meetingUrl ?? undefined }),
+                }
+              : g
+          ),
+        })),
+
+      removeCommunityGroup: (id) =>
+        set((state) => ({
+          communityGroups: state.communityGroups.filter((g) => g.id !== id),
+          communityChatMessages: state.communityChatMessages.filter((m) => m.groupId !== id),
+        })),
+
+      addCommunityMember: (groupId, name, role) =>
+        set((state) => ({
+          communityGroups: state.communityGroups.map((g) =>
+            g.id === groupId
+              ? { ...g, members: [...g.members, { id: `cgm_${Date.now()}`, name, role }] }
+              : g
+          ),
+        })),
+
+      removeCommunityMember: (groupId, memberId) =>
+        set((state) => ({
+          communityGroups: state.communityGroups.map((g) =>
+            g.id === groupId ? { ...g, members: g.members.filter((m) => m.id !== memberId) } : g
+          ),
+        })),
+
+      updateCommunityMemberRole: (groupId, memberId, role) =>
+        set((state) => ({
+          communityGroups: state.communityGroups.map((g) =>
+            g.id === groupId
+              ? { ...g, members: g.members.map((m) => (m.id === memberId ? { ...m, role } : m)) }
+              : g
+          ),
+        })),
+
+      addCommunityChatMessage: ({ groupId, content }) => {
+        const message: CommunityChatMessageModel = {
+          id: `ccm_${Date.now()}`,
+          groupId,
+          authorName: get().profile.displayName,
+          isMe: true,
+          content,
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ communityChatMessages: [...state.communityChatMessages, message] }));
+      },
+
       addGikaiTemplate: ({ templateType, templateName, councilName, body }) => {
         const userId = get().ensureUserId();
         set((state) => ({
@@ -1376,6 +1540,28 @@ export const useAppStore = create<AppState>()(
         })),
 
       removePerson: (id) => set((state) => ({ persons: state.persons.filter((p) => p.id !== id) })),
+
+      addConnection: (email) => {
+        // 実際の相手アプリとは通信しないモック。同じメールアドレスなら毎回同じ
+        // ダミープロフィールになるよう、文字列ハッシュで固定サンプルから選ぶ
+        // （lib/nekkoUtils.ts の nekkoMemberNumber と同じ手法）。
+        let hash = 0;
+        for (let i = 0; i < email.length; i++) hash = (hash * 31 + email.charCodeAt(i)) >>> 0;
+        const sample = MOCK_CONNECTION_PROFILES[hash % MOCK_CONNECTION_PROFILES.length];
+        const connection: ConnectionModel = {
+          id: `conn_${Date.now()}`,
+          userId: get().ensureUserId(),
+          name: sample.name,
+          councilName: sample.councilName,
+          email,
+          connectedAt: new Date().toISOString(),
+        };
+        set((state) => ({ connections: [connection, ...state.connections] }));
+        return connection;
+      },
+
+      removeConnection: (id) =>
+        set((state) => ({ connections: state.connections.filter((c) => c.id !== id) })),
 
       addResident: ({ name, address, latitude, longitude, phone, memo, supportLevel }) => {
         const resident: ResidentModel = {
@@ -1451,7 +1637,7 @@ export const useAppStore = create<AppState>()(
           persons: state.persons.map((p) => (p.id === id ? { ...p, lastContactAt: new Date().toISOString() } : p)),
         })),
 
-      addPerson: ({ name, organization, title, phone, email, memo }) => {
+      addPerson: ({ name, organization, title, phone, email, memo, cardPhotoUrl }) => {
         const person: PersonModel = {
           id: `p_${Date.now()}`,
           userId: get().ensureUserId(),
@@ -1461,6 +1647,7 @@ export const useAppStore = create<AppState>()(
           phone,
           email,
           memo,
+          cardPhotoUrl,
           tags: [],
           createdAt: new Date().toISOString(),
         };
@@ -1647,6 +1834,7 @@ export const useAppStore = create<AppState>()(
         privacyNoticeAcknowledged: state.privacyNoticeAcknowledged,
         // ここから下が今回追加した業務データ本体
         persons: state.persons,
+        connections: state.connections,
         records: state.records,
         schedules: state.schedules,
         todos: state.todos,
@@ -1654,6 +1842,8 @@ export const useAppStore = create<AppState>()(
         expenses: state.expenses,
         postDrafts: state.postDrafts,
         benchmarkAccounts: state.benchmarkAccounts,
+        communityGroups: state.communityGroups,
+        communityChatMessages: state.communityChatMessages,
         gikaiTemplates: state.gikaiTemplates,
         residents: state.residents,
         secretaryMessages: state.secretaryMessages,

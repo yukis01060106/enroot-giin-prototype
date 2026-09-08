@@ -1,18 +1,19 @@
-import { Headset, Home, ClipboardList, Settings } from "lucide-react";
+import { Headset, Home, Trees, MessageSquare, Settings } from "lucide-react";
 
 /**
- * グローバルナビの4項目。スマホ幅の下部タブ（BottomNav）とPC幅の
+ * グローバルナビの5項目。スマホ幅の下部タブ（BottomNav）とPC幅の
  * サイドバー（SideNav）が同じ配列を参照する。
  *
- * 2箇所に項目を書くと「下部タブには議会準備があるのにサイドバーには無い」
+ * 2箇所に項目を書くと「下部タブにはコミュニティがあるのにサイドバーには無い」
  * といった食い違いが起きるため、順序も含めてここを唯一の定義とする。
- * 項目を増やす場合は両方のUIで収まるかを確認すること（下部タブは
- * 4つで横幅いっぱいなので、5つ目からはラベルが窮屈になる）。
+ * 議会準備はここから外れたが、ホーム画面の「できること」一覧からは
+ * 引き続き開ける（app/(tabs)/page.tsx の featureRows）。
  */
 export const navItems = [
-  { href: "/secretary", icon: Headset, label: "秘書" },
   { href: "/", icon: Home, label: "ホーム" },
-  { href: "/council-prep", icon: ClipboardList, label: "議会準備" },
+  { href: "/community", icon: Trees, label: "コミュニティ" },
+  { href: "/chat", icon: MessageSquare, label: "チャット" },
+  { href: "/secretary", icon: Headset, label: "秘書" },
   { href: "/settings", icon: Settings, label: "設定" },
 ] as const;
 

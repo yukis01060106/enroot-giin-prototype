@@ -136,7 +136,7 @@ export default function SettingsPage() {
         <SettingsSection title="プラン">
           <SettingsRow title="現在のプラン" trailing={<span>{planTierLabels[planTier]}</span>} />
           <PlanUsageBar label="記録" used={records.length} limit={limits.records} />
-          <PlanUsageBar label="名刺管理" used={persons.length} limit={limits.persons} />
+          <PlanUsageBar label="つながり" used={persons.length} limit={limits.persons} />
           <SettingsRow
             title="プランを変更する"
             trailing={<ChevronRight size={20} className="text-text-secondary" />}
@@ -233,7 +233,7 @@ export default function SettingsPage() {
           />
         </SettingsSection>
 
-        <SettingsSection title="名刺管理の設定">
+        <SettingsSection title="つながりの設定">
           <SettingsRow
             title="リマインド日数"
             trailing={
@@ -292,20 +292,6 @@ export default function SettingsPage() {
               }
             />
           )}
-        </SettingsSection>
-
-        <SettingsSection title="マイデータ">
-          <SettingsRow
-            title="活用レポート"
-            subtitle="メモ・繋がり・投稿・経費の月次サマリー"
-            trailing={<ChevronRight size={20} className="text-text-secondary" />}
-            onClick={() => router.push("/settings/report")}
-          />
-          <SettingsRow
-            title="Google Drive連携"
-            subtitle="未設定（管理者側でのAPI連携設定が必要です）"
-            trailing={<Info size={18} className="text-text-secondary" />}
-          />
         </SettingsSection>
 
         <SettingsSection title="セキュリティ">
@@ -391,7 +377,7 @@ export default function SettingsPage() {
         }
       >
         <p className="leading-relaxed">
-          記録・名刺管理・経費・ToDo等、このアプリに保存されているすべてのデータが削除され、最初の設定からやり直しになります。この操作は取り消せません。
+          記録・つながり・経費・ToDo等、このアプリに保存されているすべてのデータが削除され、最初の設定からやり直しになります。この操作は取り消せません。
         </p>
         <p className="leading-relaxed text-sm text-text-secondary">
           必要なデータは、先に「データエクスポート」で保存しておいてください。
