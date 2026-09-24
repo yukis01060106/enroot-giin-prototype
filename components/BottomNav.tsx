@@ -12,9 +12,16 @@ import { navItems, isCurrentPath } from "@/components/navItems";
  *
  * 1024px以上ではSideNav（PC幅の左サイドバー）が同じ4項目を担うため、
  * 二重にナビが出ないようこちらを隠す。
+ *
+ * ルートレイアウトに置き、認証後の全画面で常時表示する（以前は(tabs)配下の
+ * 5画面だけだった）。ログイン・アカウント作成・オンボーディングでは、SideNavと
+ * 同じ理由で出さない（各機能への導線が見えると初期設定を飛ばして迷子になるため）。
  */
 export function BottomNav() {
   const pathname = usePathname();
+
+  const hiddenOn = ["/onboarding", "/login", "/signup"];
+  if (hiddenOn.some((path) => isCurrentPath(pathname, path))) return null;
 
   return (
     <nav

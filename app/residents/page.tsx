@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, List, Loader2, Map as MapIcon, MapPin, MapPinOff, Plus, Search, Users, X } from "lucide-react";
 import { ResidentMap } from "@/components/residents/ResidentMap";
 import { ResidentFormDialog } from "@/components/residents/ResidentFormDialog";
@@ -11,6 +11,8 @@ import { useAppStore } from "@/store/appStore";
 import { reverseGeocode } from "@/lib/geocodeService";
 import { showToast } from "@/lib/notReady";
 import { formatMD } from "@/lib/formatDate";
+import { gojuonRows, kanaRowOf, otherRow } from "@/lib/kanaIndex";
+import { ResidentsPinGate } from "@/components/residents/ResidentsPinGate";
 import {
   residentSupportColors,
   residentSupportLabels,
@@ -25,15 +27,33 @@ import {
  * 一覧と地図を切り替えて使う。地図は支持見込みで色分けしたピンを出し、
  * 押すと詳細と訪問記録に入る。名刺管理（/contacts）とは目的が違うので
  * 画面もデータも分けている（あちらは交換した名刺、こちらは回る先）。
+ *
+ * 氏名・住所・支持見込みという特に機微な個人情報を扱うため、本体の前に
+ * ResidentsPinGate（4桁PIN）を挟む。
  */
 export default function ResidentsPage() {
+  return (
+    <ResidentsPinGate>
+      <ResidentsPageInner />
+    </ResidentsPinGate>
+  );
+}
+
+function ResidentsPageInner() {
   const router = useRouter();
   const residents = useAppStore((s) => s.residents);
   const updateResident = useAppStore((s) => s.updateResident);
 
-  const [view, setView] = useState<"list" | "map">("list");
+  /*
+   * 支持見込みを地図で俯瞰できることがこの機能の一番の価値なので、開いた
+   * ときにまず地図を見せる。一覧は右上のボタンでいつでも切り替えられる。
+   */
+  const [view, setView] = useState<"list" | "map">("map");
   const [keyword, setKeyword] = useState("");
   const [levelFilter, setLevelFilter] = useState<ResidentSupportLevel | null>(null);
+  const [sortByName, setSortByName] = useState(false);
+  const pendingScrollRowRef = useRef<string | null>(null);
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ResidentModel | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -57,15 +77,54 @@ export default function ResidentsPage() {
    * await の続きは走るため、印を持たせて古い応答の書き込みを捨てる。
    */
   const draftGenerationRef = useRef(0);
+  /** 検索結果・町民詳細の住所タップから「その場所へ寄せる」要求。ResidentMapへ渡す。 */
+  const [focusRequest, setFocusRequest] = useState<{
+    latitude: number;
+    longitude: number;
+    nonce: number;
+  } | null>(null);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim();
-    return residents.filter((r) => {
+    const list = residents.filter((r) => {
       if (levelFilter && r.supportLevel !== levelFilter) return false;
       if (!kw) return true;
       return [r.name, r.address, r.memo, r.phone].some((v) => v?.includes(kw));
     });
-  }, [residents, keyword, levelFilter]);
+    if (sortByName) {
+      return [...list].sort((a, b) => (a.nameKana || a.name).localeCompare(b.nameKana || b.name, "ja"));
+    }
+    return list;
+  }, [residents, keyword, levelFilter, sortByName]);
+
+  /*
+   * 索引バーをタップした行が一覧の中にあるとは限らない（該当者が0人の行も
+   * ある）ので見つからなければ何もしない。並び替えの反映（あいうえお順への
+   * 切り替え）は次の再描画で起きるため、DOM側の並びが確定してから探す必要が
+   * あり、useEffect で filtered の更新を待つ。
+   */
+  function scrollToRow(row: string) {
+    const el = listContainerRef.current?.querySelector(`[data-kana-row="${row}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  useEffect(() => {
+    const row = pendingScrollRowRef.current;
+    if (!row) return;
+    scrollToRow(row);
+    pendingScrollRowRef.current = null;
+  }, [filtered]);
+
+  function jumpToRow(row: string) {
+    // 既にあいうえお順ならDOMはもう並び替え済みなので、再描画を待たずその場でスクロールする。
+    // まだ登録順のときは、並び替え後の再描画を待ってから effect 側でスクロールする。
+    if (sortByName) {
+      scrollToRow(row);
+    } else {
+      pendingScrollRowRef.current = row;
+      setSortByName(true);
+    }
+  }
 
   const counts = useMemo(() => {
     const map = Object.fromEntries(residentSupportLevels.map((l) => [l, 0])) as Record<
@@ -85,6 +144,27 @@ export default function ResidentsPage() {
     setDetailId(null);
     setEditing(resident);
     setFormOpen(true);
+  }
+
+  /**
+   * 座標が分かっていればそこへ地図を寄せ、分かっていなければ「地図に置く」と同じ
+   * 位置指定モードに入る（検索結果の選択・町民詳細の住所タップの両方から使う）。
+   */
+  function jumpToResidentOnMap(resident: ResidentModel) {
+    setKeyword("");
+    if (typeof resident.latitude === "number" && typeof resident.longitude === "number") {
+      setFocusRequest({ latitude: resident.latitude, longitude: resident.longitude, nonce: Date.now() });
+    } else {
+      clearDraft();
+      setRelocatingId(resident.id);
+    }
+  }
+
+  /** 町民詳細ダイアログの住所タップ用。ダイアログを閉じて地図表示に切り替える。 */
+  function showResidentOnMap(resident: ResidentModel) {
+    setDetailId(null);
+    setView("map");
+    jumpToResidentOnMap(resident);
   }
 
   /** 地図をタップされた場所を仮ピンにし、住所を逆引きする。 */
@@ -148,7 +228,46 @@ export default function ResidentsPage() {
           )}
         </div>
 
+        {/*
+          地図表示中だけ出す。一覧表示では検索文字がそのまま下の一覧を絞り込むので、
+          ここに同じ候補を重ねて出すと二度手間になる。
+        */}
+        {view === "map" && keyword.trim() && (
+          <div className="mt-2 max-h-52 overflow-y-auto rounded-input border border-line-strong bg-white shadow-card">
+            {filtered.length === 0 ? (
+              <p className="p-3 text-sm text-text-secondary">該当する町民がいません</p>
+            ) : (
+              filtered.slice(0, 8).map((r) => (
+                <button
+                  key={r.id}
+                  onClick={() => jumpToResidentOnMap(r)}
+                  className="flex w-full flex-col items-start gap-0.5 border-b border-line px-3 py-2 text-left last:border-b-0"
+                >
+                  <span className="font-semibold">{r.name}</span>
+                  {typeof r.latitude === "number" ? (
+                    r.address && <span className="text-xs text-text-secondary">{r.address}</span>
+                  ) : (
+                    <span className="text-xs text-warning">
+                      {r.address ? "地図の位置が未指定（タップして指定）" : "住所未登録（タップして地図に置く）"}
+                    </span>
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        )}
+
         <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            onClick={() => setLevelFilter(null)}
+            aria-pressed={levelFilter === null}
+            className={`flex h-10 items-center gap-1.5 rounded-chip border bg-white px-3 text-sm font-bold ${
+              levelFilter === null ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
+            }`}
+          >
+            全員
+            <span className="text-xs font-normal">{residents.length}</span>
+          </button>
           {residentSupportLevels.map((level) => {
             const selected = levelFilter === level;
             return (
@@ -179,6 +298,7 @@ export default function ResidentsPage() {
             className="h-full w-full"
             onSelect={(r) => setDetailId(r.id)}
             draftLocation={draft}
+            focusRequest={focusRequest}
             onPickLocation={({ latitude, longitude }) => {
               // 置き直しの最中は、そちらを優先する（追加の仮ピンは出さない）
               if (relocatingId) {
@@ -199,7 +319,7 @@ export default function ResidentsPage() {
                   {draft.resolving ? (
                     <span className="flex items-center gap-1.5 text-text-secondary">
                       <Loader2 size={14} className="animate-spin" />
-                      この場所の住所を調べています
+                      この場所の住所を調べています（座標をOpenStreetMapへ送信します）
                     </span>
                   ) : (
                     draft.address ?? "この場所の住所は分かりませんでした。お名前だけでも登録できます。"
@@ -252,7 +372,29 @@ export default function ResidentsPage() {
           )}
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="relative min-h-0 flex-1">
+        <div ref={listContainerRef} className="h-full overflow-y-auto p-4 pr-11">
+          {filtered.length > 0 && (
+            <div className="mb-3 flex items-center justify-end gap-1.5 text-sm">
+              <span className="text-text-secondary">並び替え：</span>
+              <button
+                onClick={() => setSortByName(false)}
+                className={`rounded-chip border px-2.5 py-1 font-semibold ${
+                  !sortByName ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
+                }`}
+              >
+                登録順
+              </button>
+              <button
+                onClick={() => setSortByName(true)}
+                className={`rounded-chip border px-2.5 py-1 font-semibold ${
+                  sortByName ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
+                }`}
+              >
+                あいうえお順
+              </button>
+            </div>
+          )}
           {filtered.length === 0 ? (
             <EmptyState
               icon={Users}
@@ -264,7 +406,11 @@ export default function ResidentsPage() {
               {filtered.map((r) => {
                 const lastVisit = r.visits[0];
                 return (
-                  <div key={r.id} className="rounded-card bg-white px-4 py-3.5 shadow-card">
+                  <div
+                    key={r.id}
+                    data-kana-row={kanaRowOf(r.nameKana)}
+                    className="rounded-card bg-white px-4 py-3.5 shadow-card"
+                  >
                     <button onClick={() => setDetailId(r.id)} className="flex w-full items-stretch gap-3 text-left">
                       {/* 支持見込みは点ではなく行の左端を貫く帯で示す。一覧を上から
                           流し読みしたときに、色の並びだけで濃淡が掴めるようにする。 */}
@@ -313,6 +459,22 @@ export default function ResidentsPage() {
           )}
           <div className="h-20" />
         </div>
+
+        {residents.length > 0 && (
+          <div className="absolute inset-y-0 right-0 flex w-9 flex-col items-center justify-center gap-1 py-4">
+            {[...gojuonRows, otherRow].map((row) => (
+              <button
+                key={row}
+                onClick={() => jumpToRow(row)}
+                aria-label={`${row}行へ移動`}
+                className="flex h-7 w-9 items-center justify-center text-sm font-bold text-primary-blue"
+              >
+                {row}
+              </button>
+            ))}
+          </div>
+        )}
+        </div>
       )}
 
       {/* 仮ピンの案内に「この場所で町民を追加」が出ている間は、こちらは畳む。
@@ -358,6 +520,7 @@ export default function ResidentsPage() {
         resident={detailResident}
         onOpenChange={(open) => !open && setDetailId(null)}
         onEdit={openEdit}
+        onShowOnMap={showResidentOnMap}
       />
     </div>
   );

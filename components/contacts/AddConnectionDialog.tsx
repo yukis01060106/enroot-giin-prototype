@@ -10,7 +10,9 @@ import { showToast } from "@/lib/notReady";
  *
  * 「つながり」一覧の＋ボタンと、プロフィール画面の「名刺を共有する」ボタンの
  * 両方から開く共通の入り口（相手にメールが送られるわけではなく、実際の相手
- * アプリとは通信しないモック。入力すると即座に「つながり」に加わる）。
+ * アプリとは通信しないモック。送信すると「承諾待ち」としてつながり一覧に並び、
+ * 相手が承諾するとつながりに加わる。相手は実在しないため、承諾・辞退は
+ * ConnectionDetail 側でこちらが代わりに操作する）。
  */
 export function AddConnectionDialog({
   open,
@@ -29,10 +31,10 @@ export function AddConnectionDialog({
   function send() {
     const trimmed = email.trim();
     if (!trimmed) return;
-    const connection = addConnection(trimmed);
+    addConnection(trimmed);
     reset();
     onOpenChange(false);
-    showToast(`${connection.name}さんとつながりました`);
+    showToast("交換リクエストを送信しました（承諾待ち）");
   }
 
   return (
@@ -59,7 +61,7 @@ export function AddConnectionDialog({
       }
     >
       <p className="text-sm text-text-secondary">
-        相手のメールアドレスを入力すると、名刺（プロフィール）を交換して「つながり」に追加されます。
+        相手のメールアドレスを入力すると、交換リクエストを送信します。相手が承諾すると「つながり」に追加されます。
       </p>
       <input
         autoFocus

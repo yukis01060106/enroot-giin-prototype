@@ -1,8 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock, AlarmClock, CalendarClock, BellOff } from "lucide-react";
-import { useOverdueTodos, useReminderPersons, useTodaySchedules, daysSinceLastContact } from "@/store/appStore";
+import { ArrowLeft, Clock, AlarmClock, CalendarClock, BellRing, BellOff } from "lucide-react";
+import {
+  useOverdueTodos,
+  useDueSoonTodos,
+  useReminderPersons,
+  useTodaySchedules,
+  useUpcomingSchedules,
+  daysSinceLastContact,
+} from "@/store/appStore";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatHM } from "@/lib/formatDate";
 
@@ -10,15 +17,28 @@ import { formatHM } from "@/lib/formatDate";
  * ホーム画面のベルアイコンから遷移する「お知らせ」画面。
  * このアプリはプッシュ通知の基盤を持たない静的SPAのため、過去の通知履歴を
  * 装うのではなく「今すぐ確認した方がよいこと」をその場で集計して見せる
- * （期限切れToDo・そろそろ連絡・本日の予定）。誠実さを優先した設計。
+ * （期限切れToDo・期限が迫っているToDo・そろそろ連絡・本日の予定・まもなく開始の予定）。
+ * 誠実さを優先した設計。
+ *
+ * 「期限が迫っている」「まもなく開始」は設定（通知設定）のON/OFFと
+ * 何分前からかに従う。ToDoの期限は日付のみで時刻を持たないため、
+ * 期限日の終わり（23:59:59）を締切の実時刻とみなして計算する
+ * （store/appStore.ts の dueSoonTodos 参照）。
  */
 export default function NotificationsPage() {
   const router = useRouter();
   const overdueTodos = useOverdueTodos();
+  const dueSoonTodos = useDueSoonTodos();
   const reminderPersons = useReminderPersons();
   const todaySchedules = useTodaySchedules();
+  const upcomingSchedules = useUpcomingSchedules();
 
-  const isEmpty = overdueTodos.length === 0 && reminderPersons.length === 0 && todaySchedules.length === 0;
+  const isEmpty =
+    overdueTodos.length === 0 &&
+    dueSoonTodos.length === 0 &&
+    reminderPersons.length === 0 &&
+    todaySchedules.length === 0 &&
+    upcomingSchedules.length === 0;
 
   return (
     <div className="flex h-full flex-col">
@@ -52,6 +72,52 @@ export default function NotificationsPage() {
                             期限 {new Date(t.dueDate).getMonth() + 1}/{new Date(t.dueDate).getDate()}
                           </p>
                         )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {dueSoonTodos.length > 0 && (
+              <>
+                <h2 className="mb-2 sec-title text-warning">期限が迫っているやること</h2>
+                <div className="mb-6 grid gap-2 sm:grid-cols-2">
+                  {dueSoonTodos.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => router.push("/todo")}
+                      className="flex items-center gap-3 rounded-card border-l-4 border-l-warning bg-white p-3 text-left shadow-card"
+                    >
+                      <BellRing size={20} className="shrink-0 text-warning" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">{t.title}</p>
+                        {t.dueDate && (
+                          <p className="text-sm text-text-secondary">
+                            期限 {new Date(t.dueDate).getMonth() + 1}/{new Date(t.dueDate).getDate()}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {upcomingSchedules.length > 0 && (
+              <>
+                <h2 className="mb-2 sec-title text-warning">まもなく開始の予定</h2>
+                <div className="mb-6 grid gap-2 sm:grid-cols-2">
+                  {upcomingSchedules.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => router.push("/calendar")}
+                      className="flex items-center gap-3 rounded-card border-l-4 border-l-warning bg-white p-3 text-left shadow-card"
+                    >
+                      <BellRing size={20} className="shrink-0 text-warning" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">{s.title}</p>
+                        <p className="text-sm text-text-secondary">{formatHM(new Date(s.startAt))}〜</p>
                       </div>
                     </button>
                   ))}

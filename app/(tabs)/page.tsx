@@ -1,19 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { RecordBottomSheet } from "@/components/RecordBottomSheet";
+import { useMemo, useState } from "react";
 import {
   Search,
   Bell,
   Calendar,
   SquarePen,
-  Mic,
   IdCard,
   MapPinned,
   Megaphone,
   Receipt,
-  Trees,
   Video,
   Circle,
   Clock,
@@ -22,18 +19,18 @@ import {
   ClipboardList,
   ChevronRight,
 } from "lucide-react";
-import { SecretaryAvatar } from "@/components/SecretaryAvatar";
-import { greeting as buildGreeting } from "@/lib/secretaryService";
 import { formatHM, formatMDWeekday } from "@/lib/formatDate";
 import {
   useAppStore,
   usePendingTodos,
   useReminderPersons,
   useOverdueTodos,
+  useDueSoonTodos,
   useTodaySchedules,
+  useUpcomingSchedules,
   daysSinceLastContact,
 } from "@/store/appStore";
-import { recordCategoryLabels } from "@/types/models";
+import { memoLinkTargetShortLabels } from "@/types/models";
 
 /*
  * ホームの「できること」。アイコン＋短いラベルのタイルではなく、1行1機能の
@@ -43,16 +40,14 @@ import { recordCategoryLabels } from "@/types/models";
 const featureRows = [
   { icon: Calendar, label: "カレンダー", desc: "予定の登録と当日の確認", color: "text-accent-crimson", bg: "bg-accent-crimson/12", href: "/calendar" },
   { icon: ListTodo, label: "ToDo", desc: "やることと期限の管理", color: "text-accent-cyan", bg: "bg-accent-cyan/12", href: "/todo" },
-  { icon: SquarePen, label: "メモ", desc: "聞いた話をその場で残す", color: "text-primary-blue", bg: "bg-blue-weak", href: "/memo" },
-  // href が null の行だけが記録シート（音声・文字・写真）を開く。/record への
-  // 入口はここ1つなので、メモを独立した画面に出したあともこの行は残す。
-  { icon: Mic, label: "音声・写真で記録", desc: "話した内容をAIが仕分ける", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: null },
+  // 「記録」画面は廃止し、音声・写真での記録もメモに統合した。メニューの入口はメモ1本。
+  { icon: SquarePen, label: "メモ", desc: "聞いた話・音声・写真をその場で残す", color: "text-primary-blue", bg: "bg-blue-weak", href: "/memo" },
   { icon: IdCard, label: "つながり", desc: "他の議員や交換した名刺の管理", color: "text-brand-green", bg: "bg-brand-green/12", href: "/contacts" },
   { icon: MapPinned, label: "町民管理", desc: "戸別訪問の記録と地図", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/residents" },
   { icon: Megaphone, label: "SNS発信", desc: "投稿の下書きと発信の記録", color: "text-accent-rose", bg: "bg-accent-rose/12", href: "/posting" },
   { icon: Receipt, label: "経費", desc: "政務活動費の集計と報告書", color: "text-accent-amber", bg: "bg-accent-amber/12", href: "/expense" },
-  { icon: Trees, label: "コミュニティ", desc: "他の議員との情報交換", color: "text-accent-teal", bg: "bg-accent-teal/12", href: "/community" },
-  { icon: Video, label: "オンライン会議", desc: "URLの発行と議事録の作成", color: "text-accent-indigo", bg: "bg-accent-indigo/12", href: "/meetings" },
+  // コミュニティは下部ナビ（BottomNav/SideNav）に既にあるため、メニュー一覧では重複させない。
+  // オンライン会議専用画面は廃止し、会議URLの発行はカレンダーの予定追加に統合した。
   // ナビゲーションバーが5項目までのため議会準備はここでのみ開く（ナビからは外した）。
   { icon: ClipboardList, label: "議会準備", desc: "本会議・委員会に向けた準備", color: "text-primary-blue", bg: "bg-blue-weak", href: "/council-prep" },
   // 設定画面の「マイデータ」セクションを廃止し、こちらへ移設した。
@@ -63,13 +58,33 @@ export default function HomePage() {
   const allPendingTodos = usePendingTodos();
   const allReminderPersons = useReminderPersons();
   const overdueTodos = useOverdueTodos();
+  const dueSoonTodos = useDueSoonTodos();
   const todaySchedules = useTodaySchedules();
-  const pendingTodos = allPendingTodos.slice(0, 3);
-  const reminderPersons = allReminderPersons.slice(0, 2);
-  const records = useAppStore((s) => s.records).slice(0, 3);
-  const greetingText = buildGreeting();
-  const [recordSheetOpen, setRecordSheetOpen] = useState(false);
-  const hasNotifications = overdueTodos.length > 0 || allReminderPersons.length > 0 || todaySchedules.length > 0;
+  const upcomingSchedules = useUpcomingSchedules();
+  const allMemos = useAppStore((s) => s.memos);
+  const recentMemos = useMemo(
+    () => [...allMemos].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 3),
+    [allMemos]
+  );
+  const hasNotifications =
+    overdueTodos.length > 0 ||
+    dueSoonTodos.length > 0 ||
+    allReminderPersons.length > 0 ||
+    todaySchedules.length > 0 ||
+    upcomingSchedules.length > 0;
+
+  const [showAllInProgress, setShowAllInProgress] = useState(false);
+  /*
+   * ToDoと連絡リマインドを合わせて1本のリストとして数える。以前は
+   * ToDo最大3件・リマインド最大2件と決め打ちで、片方が0件でももう片方は
+   * 増えず、6件目以降が「もっと見る」も無いまま静かに消えていた。
+   */
+  const inProgressItems = [
+    ...allPendingTodos.map((t) => ({ kind: "todo" as const, todo: t })),
+    ...allReminderPersons.map((p) => ({ kind: "person" as const, person: p })),
+  ];
+  const IN_PROGRESS_LIMIT = 5;
+  const visibleInProgress = showAllInProgress ? inProgressItems : inProgressItems.slice(0, IN_PROGRESS_LIMIT);
 
   return (
     <div className="flex h-full flex-col">
@@ -90,18 +105,6 @@ export default function HomePage() {
 
       <div className="flex-1 overflow-y-auto p-4">
         <p className="mb-2 text-sm font-semibold text-text-secondary">{formatMDWeekday(new Date())}</p>
-        <Link
-          href="/secretary"
-          className="flex gap-3 rounded-card bg-white p-4 shadow-card"
-        >
-          <SecretaryAvatar size={56} />
-          <div className="min-w-0 flex-1">
-            <p className="line-clamp-3 text-base text-text-primary">{greetingText}</p>
-            {/* 秘書への導線だけは緑を残す。青一色の画面で「ここは人に話しかける場所」
-                だと分かる目印になり、機能の一覧とは別のものだと読めるため。 */}
-            <p className="mt-1.5 font-bold text-brand-green underline underline-offset-4">美咲に相談する →</p>
-          </div>
-        </Link>
 
         {todaySchedules.length > 0 && (
           <>
@@ -144,19 +147,15 @@ export default function HomePage() {
               </>
             );
             const rowClass = "flex min-h-tap-target w-full items-center gap-3 px-4 py-3.5 text-left";
-            return href ? (
+            return (
               <Link key={label} href={href} className={rowClass}>
                 {inner}
               </Link>
-            ) : (
-              <button key={label} onClick={() => setRecordSheetOpen(true)} className={rowClass}>
-                {inner}
-              </button>
             );
           })}
         </div>
 
-        {(pendingTodos.length > 0 || reminderPersons.length > 0) && (
+        {inProgressItems.length > 0 && (
           <>
             <div className="mb-2 mt-6 flex items-center justify-between">
               <h2 className="sec-title">進行中</h2>
@@ -165,57 +164,76 @@ export default function HomePage() {
               </Link>
             </div>
             <div className="divide-y divide-line rounded-card bg-white shadow-card">
-              {pendingTodos.map((t) => (
-                <Link key={t.id} href="/todo" className="flex items-center gap-3 px-4 py-3">
-                  <Circle size={20} className="shrink-0 text-text-secondary" />
-                  <div className="min-w-0">
-                    <p className="truncate">{t.title}</p>
-                    {t.dueDate && (
+              {visibleInProgress.map((item) =>
+                item.kind === "todo" ? (
+                  <Link key={`todo-${item.todo.id}`} href="/todo" className="flex items-center gap-3 px-4 py-3">
+                    <Circle size={20} className="shrink-0 text-text-secondary" />
+                    <div className="min-w-0">
+                      <p className="truncate">{item.todo.title}</p>
+                      {item.todo.dueDate && (
+                        <p className="text-xs text-text-secondary">
+                          期限 {new Date(item.todo.dueDate).getMonth() + 1}/{new Date(item.todo.dueDate).getDate()}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                ) : (
+                  <Link
+                    key={`person-${item.person.id}`}
+                    href={`/contacts?id=${item.person.id}`}
+                    className="flex items-center gap-3 px-4 py-3"
+                  >
+                    <Clock size={20} className="shrink-0 text-warning" />
+                    <div className="min-w-0">
+                      <p className="truncate">{item.person.name}さんに連絡</p>
                       <p className="text-xs text-text-secondary">
-                        期限 {new Date(t.dueDate).getMonth() + 1}/{new Date(t.dueDate).getDate()}
+                        最終接触から{daysSinceLastContact(item.person)}日
                       </p>
-                    )}
-                  </div>
-                </Link>
-              ))}
-              {reminderPersons.map((p) => (
-                <Link key={p.id} href={`/contacts?id=${p.id}`} className="flex items-center gap-3 px-4 py-3">
-                  <Clock size={20} className="shrink-0 text-warning" />
-                  <div className="min-w-0">
-                    <p className="truncate">{p.name}さんに連絡</p>
-                    <p className="text-xs text-text-secondary">
-                      最終接触から{daysSinceLastContact(p)}日
-                    </p>
-                  </div>
-                </Link>
-              ))}
+                    </div>
+                  </Link>
+                )
+              )}
             </div>
+            {inProgressItems.length > IN_PROGRESS_LIMIT && (
+              <button
+                onClick={() => setShowAllInProgress((v) => !v)}
+                className="mt-2 flex h-tap-target w-full items-center justify-center rounded-input border border-line-strong bg-white text-sm font-bold text-primary-blue"
+              >
+                {showAllInProgress ? "閉じる" : `もっと見る（他${inProgressItems.length - IN_PROGRESS_LIMIT}件）`}
+              </button>
+            )}
           </>
         )}
 
-        {records.length > 0 && (
+        {recentMemos.length > 0 && (
           <>
-            <h2 className="mb-2 mt-6 sec-title">最近の記録</h2>
+            <h2 className="mb-2 mt-6 sec-title">最近のメモ</h2>
             <div className="divide-y divide-line rounded-card bg-white shadow-card">
-              {records.map((r) => (
-                <div key={r.id} className="flex items-start gap-3 px-4 py-3">
+              {recentMemos.map((m) => (
+                <Link
+                  key={m.id}
+                  href={`/memo?id=${m.id}`}
+                  className="flex items-start gap-3 px-4 py-3"
+                >
                   <FileText size={20} className="mt-0.5 shrink-0 text-primary-blue" />
                   <div className="min-w-0">
-                    <p className="line-clamp-2">{r.content}</p>
-                    {r.categories[0] && (
+                    <p className="line-clamp-2">{m.content}</p>
+                    {m.linkTargets && m.linkTargets.some((t) => t !== "memo") && (
                       <p className="text-xs text-text-secondary">
-                        {recordCategoryLabels[r.categories[0]]}
+                        {m.linkTargets
+                          .filter((t) => t !== "memo")
+                          .map((t) => memoLinkTargetShortLabels[t])
+                          .join(" / ")}
                       </p>
                     )}
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </>
         )}
         <div className="h-4" />
       </div>
-      <RecordBottomSheet open={recordSheetOpen} onOpenChange={setRecordSheetOpen} />
     </div>
   );
 }

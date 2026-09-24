@@ -38,11 +38,14 @@ export function MonthCalendar({
   selectedDay,
   hasEvents,
   onSelectDay,
+  isDisabled,
 }: {
   focusedMonth: Date;
   selectedDay: Date;
   hasEvents: (day: Date) => boolean;
   onSelectDay: (day: Date) => void;
+  /** 選べない日（範囲外等）を薄く表示し、タップを無効にする。省略時はすべて選べる。 */
+  isDisabled?: (day: Date) => boolean;
 }) {
   const weeks = buildWeeks(focusedMonth);
   const today = new Date();
@@ -65,6 +68,7 @@ export function MonthCalendar({
           const inMonth = day.getMonth() === focusedMonth.getMonth();
           const isToday = isSameDay(day, today);
           const isSelected = isSameDay(day, selectedDay);
+          const disabled = isDisabled?.(day) ?? false;
           const weekday = day.getDay();
           const holidayName = inMonth ? getHolidayName(day) : null;
           // 土日・祝日は数字を色分け（日本のカレンダーUIの慣習）。選択中/今日はそちらの
@@ -80,8 +84,9 @@ export function MonthCalendar({
           return (
             <button
               key={i}
-              onClick={() => onSelectDay(day)}
-              className="flex flex-col items-center gap-0.5 py-1"
+              onClick={() => !disabled && onSelectDay(day)}
+              disabled={disabled}
+              className="flex flex-col items-center gap-0.5 py-1 disabled:opacity-30"
             >
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${

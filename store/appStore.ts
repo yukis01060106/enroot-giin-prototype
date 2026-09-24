@@ -6,22 +6,25 @@ import { showToast } from "@/lib/notReady";
 import { toYmd } from "@/lib/formatDate";
 import { googleCalendarService } from "@/lib/googleCalendarService";
 import type {
-  BenchmarkAccountModel,
+  ChatAttachmentKind,
   CommunityChatMessageModel,
   CommunityGroupModel,
   CommunityRole,
   ConnectionModel,
+  DeliverableAttachment,
+  DeliverableModel,
   ExpenseModel,
   GikaiTemplateModel,
+  GikaiTemplateType,
   MemoModel,
+  MemoLinkTarget,
   PersonModel,
   PostDraftModel,
-  RecordModel,
-  RecordCategory,
   ResidentModel,
   ResidentSupportLevel,
   ResidentVisitModel,
   ScheduleModel,
+  SchedulePresetModel,
   ScheduleSpecialType,
   SecretaryMessageDraft,
   SecretaryMessageModel,
@@ -29,7 +32,7 @@ import type {
   TodoPriority,
   UserProfileModel,
 } from "@/types/models";
-import { defaultProfile } from "@/types/models";
+import { defaultProfile, normalizeMemoLinkTargets } from "@/types/models";
 
 /** 経費画面の月次予算（政務活動費のモック上限）。 */
 export const monthlyExpenseBudget = 100000;
@@ -50,6 +53,35 @@ const MAX_SECRETARY_MESSAGES = 200;
  */
 export const SESSION_MAX_HOURS = 8;
 export const SESSION_MAX_MS = SESSION_MAX_HOURS * 3_600_000;
+
+/**
+ * 町民管理（/residents）の離席自動ロックまでの時間（分）の選択肢。設定画面で
+ * profile.residentsLockMinutes として自分で選べる（既定2分、最大30分）。
+ * 操作（タップ・キー入力・スクロール）が無いまま経過するか、アプリが
+ * バックグラウンドに回ったら、その場でロックし直す（ResidentsAutoLock参照）。
+ */
+export const RESIDENTS_LOCK_MINUTES_OPTIONS = [1, 2, 5, 10, 15, 20, 30] as const;
+
+/**
+ * ToDoの期限通知を「何日前」に出すかの選択肢（0=当日〜7=1週間前）。
+ * 設定画面の既定値（profile.todoDueNotifyDays）にも、ToDo個別の上書き
+ * （notifyDaysBefore）にも同じ選択肢を使う。
+ */
+export const TODO_NOTIFY_DAYS_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+
+/**
+ * ToDoの期限通知が「当日」（0日前）の場合に、何分前に出すかの選択肢。
+ * 設定画面の既定値（profile.todoDueNotifyMinutesOnDay）にも、ToDo個別の
+ * 上書き（notifyMinutesBefore）にも同じ選択肢を使う。
+ */
+export const TODO_NOTIFY_MINUTES_ON_DAY_OPTIONS = [5, 10, 15, 20, 25, 30] as const;
+
+/** TODO_NOTIFY_DAYS_OPTIONSの値の表示用ラベル（0=当日、7=1週間前、それ以外はn日前）。 */
+export function todoNotifyDaysLabel(days: number): string {
+  if (days === 0) return "当日";
+  if (days === 7) return "1週間前";
+  return `${days}日前`;
+}
 
 /**
  * セッションが期限切れかどうか。
@@ -159,20 +191,21 @@ export const planLimits: Record<PlanTier, { records: number; persons: number }> 
 };
 
 interface AppState {
-  records: RecordModel[];
   persons: PersonModel[];
   /** 「つながり」タブのうち、メールアドレスで名刺交換したアプリ利用者側（personsとは別）。 */
   connections: ConnectionModel[];
   schedules: ScheduleModel[];
+  /** カレンダーのプリセット（よく使う予定のテンプレート）。 */
+  schedulePresets: SchedulePresetModel[];
   todos: TodoModel[];
   /**
    * メモ。日付に紐付く覚え書きで、/memo の一覧とカレンダーの両方から
-   * 同じものを読み書きする（記録＝RecordModel とは別。MemoModel の注記参照）。
+   * 同じものを読み書きする。音声・写真から作ったメモ（AIのカテゴリ分類・
+   * 住民相談としての対応状況を持つ）も同じ配列に入る（MemoModel の注記参照）。
    */
   memos: MemoModel[];
   expenses: ExpenseModel[];
   postDrafts: PostDraftModel[];
-  benchmarkAccounts: BenchmarkAccountModel[];
   /** コミュニティの「会」。ねっこの会もこの中の1件として扱う（seedDataで投入）。 */
   communityGroups: CommunityGroupModel[];
   /** コミュニティのグループチャット。会ごとに groupId で絞り込む。 */
@@ -181,6 +214,8 @@ interface AppState {
   weeklyLineCount: number;
   profile: UserProfileModel;
   gikaiTemplates: GikaiTemplateModel[];
+  /** 議会準備の各ウィザードで完成させた文書（成果物管理）。 */
+  deliverables: DeliverableModel[];
   /**
    * 町民（戸別訪問の対象）。名刺管理の persons とは別に持つ。
    * あちらは交換した名刺、こちらは地域を回るための訪問先。
@@ -188,6 +223,7 @@ interface AppState {
   residents: ResidentModel[];
   addResident: (params: {
     name: string;
+    nameKana?: string;
     address?: string;
     latitude?: number;
     longitude?: number;
@@ -199,6 +235,7 @@ interface AppState {
     id: string,
     params: {
       name?: string;
+      nameKana?: string;
       address?: string;
       latitude?: number | null;
       longitude?: number | null;
@@ -232,6 +269,13 @@ interface AppState {
    * 逆に議員が入力したデータは毎回消えていた。
    */
   dataSeeded: boolean;
+  /**
+   * ねっこの会は全ユーザーがデフォルトで参加している想定のコミュニティ。
+   * dataSeeded は初回起動時にしか走らないため、この機能が追加される前に
+   * 作られたアカウントには入っていない。ハイドレーションのたびに呼び、
+   * 無ければ追加する（既に居れば何もしない）。
+   */
+  ensureNekkoCommunityMembership: () => void;
   /** 初回起動時のみサンプルデータを投入する。useStoreHydrated から一度だけ呼ばれる。 */
   ensureSeedData: () => void;
   /**
@@ -266,10 +310,14 @@ interface AppState {
   planTier: PlanTier;
   setPlanTier: (tier: PlanTier) => void;
 
-  /** オンライン会議のデフォルト設定（/meetings の「会議設定」から変更）。 */
-  defaultMeetingProvider: "google_meet" | "zoom";
-  defaultMeetingDurationMin: number;
-  updateMeetingDefaults: (params: { provider?: "google_meet" | "zoom"; durationMin?: number }) => void;
+  /**
+   * 会議URLの発行（カレンダーの予定追加・編集から使う）。
+   * オンライン会議専用画面は廃止し、通常の予定に統合した
+   * （実体は常にScheduleModelで、専用の一覧・作成画面は予定の絞り込み表示に過ぎなかった）。
+   * 会議ツールはGoogle Meetのみ対応する（他ツールを使う場合はURL欄への貼り付けで対応し、
+   * meetingProvider列は付けない）。
+   */
+  generateMeetingUrl: () => string;
 
   /** 設定画面「アカウント削除」用。保存されている全データを消し、オンボーディングからやり直させる。 */
   resetAllData: () => void;
@@ -308,6 +356,25 @@ interface AppState {
   startNewAccount: (params: { email: string; displayName: string }) => void;
   /** ログイン中のメールアドレス（表示用）。 */
   authEmail: string | null;
+
+  /**
+   * 町民管理（/residents）だけにかける4桁PIN。氏名・住所・支持見込みという
+   * 特に機微な個人情報を扱う画面のため、ログイン後さらにもう一段の確認を挟む。
+   * null は「まだPINを設定していない」状態（このときは入力ではなく設定を求める）。
+   */
+  residentsPin: string | null;
+  /**
+   * このログインセッション中に一度PINを通過したか。ログアウトでfalseへ戻す
+   * （「ログインセッション中は最初の1回だけ」でよいという方針のため、
+   * 画面を開き直すたびには聞かない）。
+   */
+  residentsUnlocked: boolean;
+  setResidentsPin: (pin: string) => void;
+  unlockResidents: (pin: string) => boolean;
+  /** 「PINを忘れた場合」の再設定。モックのためメール送信・確認コードは実際には行わない。 */
+  resetResidentsPin: (newPin: string) => void;
+  /** 離席自動ロック（ResidentsAutoLock）から呼ぶ。次にPINを入力するまで再度隠す。 */
+  lockResidents: () => void;
 
   /**
    * 業務データの行に付ける所有者ID。
@@ -366,21 +433,6 @@ interface AppState {
   markHomeOpened: () => void;
 
   updateProfile: (update: (current: UserProfileModel) => UserProfileModel) => void;
-  addRecord: (params: {
-    content: string;
-    categories: RecordCategory[];
-    aiConfidence?: number;
-    photoUrl?: string;
-    /** 相談の相手。人物詳細の「関連する相談」に出る。 */
-    relatedPersonId?: string;
-  }) => void;
-  /**
-   * 記録を人物に紐付ける／外す（null で解除）。
-   *
-   * これまで relatedPersonId を後から設定する手段が無く、人物詳細の
-   * 「関連する相談」はサンプルの1件を除いて永久に空だった。
-   */
-  setRecordRelatedPerson: (recordId: string, personId: string | null) => void;
   addSchedule: (params: {
     title: string;
     content?: string;
@@ -388,6 +440,7 @@ interface AppState {
     startAt: string;
     endAt?: string;
     scheduleType?: ScheduleSpecialType;
+    meetingProvider?: "google_meet";
     meetingUrl?: string;
   }) => ScheduleModel;
   updateSchedule: (
@@ -399,17 +452,28 @@ interface AppState {
       startAt?: string;
       endAt?: string | null;
       scheduleType?: ScheduleSpecialType | null;
+      meetingProvider?: "google_meet" | null;
       meetingUrl?: string | null;
     }
   ) => void;
   removeSchedule: (id: string) => void;
-  addMeeting: (params: {
+  addSchedulePreset: (params: {
     title: string;
-    provider: "google_meet" | "zoom";
-    startAt: string;
-    endAt?: string;
-  }) => ScheduleModel;
-  addTodo: (params: { title: string; description?: string; dueDate?: string; priority?: TodoPriority }) => void;
+    location?: string;
+    durationMinutes: number;
+    scheduleType?: ScheduleSpecialType;
+  }) => void;
+  removeSchedulePreset: (id: string) => void;
+  addTodo: (params: {
+    title: string;
+    description?: string;
+    dueDate?: string;
+    priority?: TodoPriority;
+    /** このToDoだけの通知タイミング上書き（何日前）。省略時は設定画面の既定値に従う。 */
+    notifyDaysBefore?: number;
+    /** notifyDaysBeforeが0（当日）のときの「何分前」の上書き。省略時は設定画面の既定値に従う。 */
+    notifyMinutesBefore?: number;
+  }) => void;
   toggleTodo: (id: string) => void;
   /**
    * ToDoを完了にする（すでに完了なら何もしない）。
@@ -421,28 +485,66 @@ interface AppState {
   completeTodo: (id: string) => void;
   updateTodo: (
     id: string,
-    params: { title?: string; description?: string | null; dueDate?: string | null; priority?: TodoPriority }
+    params: {
+      title?: string;
+      description?: string | null;
+      dueDate?: string | null;
+      priority?: TodoPriority;
+      /** nullで「既定値に従う」へ戻す。 */
+      notifyDaysBefore?: number | null;
+      /** nullで「既定値に従う」へ戻す。 */
+      notifyMinutesBefore?: number | null;
+    }
   ) => void;
   removeTodo: (id: string) => void;
   /** メモを1件追加する（日付は YYYY-MM-DD。省略時は今日）。 */
-  addMemo: (params: { content: string; date?: string }) => MemoModel;
-  updateMemo: (id: string, params: { content?: string; date?: string }) => void;
+  addMemo: (params: {
+    content: string;
+    date?: string;
+    /** どこに紐づけるか（複数可）。省略は「メモ」のみ。 */
+    linkTargets?: MemoLinkTarget[];
+    aiConfidence?: number;
+    photoUrl?: string;
+    /** 住民相談の相手。人物詳細の「関連する相談」に出る。 */
+    relatedPersonId?: string;
+  }) => MemoModel;
+  updateMemo: (
+    id: string,
+    params: {
+      content?: string;
+      date?: string;
+      /** null で「メモ」のみに戻す。 */
+      linkTargets?: MemoLinkTarget[] | null;
+      relatedPersonId?: string | null;
+    }
+  ) => void;
   removeMemo: (id: string) => void;
-  addBenchmarkAccount: (params: {
-    name: string;
-    platform: string;
-    handle?: string;
-    note?: string;
-  }) => void;
-  removeBenchmarkAccount: (id: string) => void;
+  /**
+   * メモを人物に紐付ける／外す（null で解除）。
+   *
+   * これまで relatedPersonId を後から設定する手段が無く、人物詳細の
+   * 「関連する相談」はサンプルの1件を除いて永久に空だった。
+   */
+  setMemoRelatedPerson: (memoId: string, personId: string | null) => void;
   addGikaiTemplate: (params: {
     templateType: string;
     templateName: string;
     councilName?: string;
     body: string;
   }) => void;
+  updateGikaiTemplate: (
+    id: string,
+    params: { templateType?: string; templateName?: string; councilName?: string | null; body?: string }
+  ) => void;
   removeGikaiTemplate: (id: string) => void;
-  updateConsultationStatus: (recordId: string, status: RecordModel["consultationStatus"]) => void;
+  addDeliverable: (params: {
+    type: GikaiTemplateType;
+    title: string;
+    body: string;
+    attachments?: DeliverableAttachment[];
+  }) => DeliverableModel;
+  removeDeliverable: (id: string) => void;
+  updateConsultationStatus: (memoId: string, status: NonNullable<MemoModel["consultationStatus"]>) => void;
   updatePersonTags: (personId: string, tags: string[]) => void;
   addPerson: (params: {
     name: string;
@@ -458,9 +560,13 @@ interface AppState {
     params: { name?: string; organization?: string; title?: string; phone?: string; email?: string; memo?: string }
   ) => void;
   removePerson: (id: string) => void;
-  /** メールアドレスから決定的にダミープロフィールを生成し、即座に「つながり」に加える（承認フローなし）。 */
+  /** メールアドレスから決定的にダミープロフィールを生成し、「保留中」の交換リクエストを作る。 */
   addConnection: (email: string) => ConnectionModel;
+  /** QRコードを読み取ってのつながり交換。読み取った本人のプロフィールをそのまま使う。 */
+  addConnectionFromScan: (params: { name: string; councilName?: string; email: string }) => ConnectionModel;
   removeConnection: (id: string) => void;
+  /** 交換リクエストへの承諾・辞退。 */
+  respondToConnection: (id: string, accept: boolean) => void;
   /** 「そろそろ連絡」リマインドの唯一の解消手段。これがないと一度しきい値を
    * 超えた人物が永久にリマインドされ続けてしまう。 */
   logContact: (id: string) => void;
@@ -495,17 +601,41 @@ interface AppState {
   removeCommunityMember: (groupId: string, memberId: string) => void;
   /** 他メンバーの役職変更。呼び出し側（UI）で主催者のみに限定する。 */
   updateCommunityMemberRole: (groupId: string, memberId: string, role: CommunityRole) => void;
-  addCommunityChatMessage: (params: { groupId: string; content: string }) => void;
+  addCommunityChatMessage: (params: {
+    groupId: string;
+    content: string;
+    isStamp?: boolean;
+    photoUrl?: string;
+    attachmentName?: string;
+    attachmentKind?: ChatAttachmentKind;
+  }) => void;
+  /** scopeにnullを渡すとピン留めを解除する。"me"／"everyone"はSupabase移行設計の注記どおり参加者なら誰でも選べる。 */
+  setCommunityChatMessagePinScope: (id: string, scope: "me" | "everyone" | null) => void;
 
   // 派生ゲッター（Dartのgetterと同じくFlutter版は毎回計算、メモ化はしない）
-  meetings: () => ScheduleModel[];
   todaySchedules: () => ScheduleModel[];
   pendingTodos: () => TodoModel[];
   overdueTodos: () => TodoModel[];
+  /** 期限が迫っているToDo（notifyTodoDue・todoDueNotifyDays、ToDo個別のnotifyDaysBeforeの設定に従う）。 */
+  dueSoonTodos: () => TodoModel[];
+  /** まもなく開始する予定（notifySchedule・scheduleNotifyMinutesの設定に従う）。 */
+  upcomingSchedules: () => ScheduleModel[];
   reminderPersons: () => PersonModel[];
   thisMonthExpenses: () => ExpenseModel[];
   thisMonthExpensesByCategory: () => Record<string, number>;
   thisMonthExpenseTotal: () => number;
+  /**
+   * メールアドレスが一致する「承諾済み」のつながりを1件返す（無ければundefined）。
+   * 承諾待ちは相手が本当に同一人物か確定していないため対象にしない。
+   */
+  matchedConnectionForPerson: (personId: string) => ConnectionModel | undefined;
+  /** メールアドレスが一致する名刺を1件返す（無ければundefined）。同じ考え方の逆引き。 */
+  matchedPersonForConnection: (connectionId: string) => PersonModel | undefined;
+}
+
+/** メールアドレスの表記ゆれ（大文字/小文字・前後の空白）を吸収してから比較する。 */
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 function daysSinceLastContact(person: PersonModel): number | undefined {
@@ -529,11 +659,6 @@ function mockMeetUrl(): string {
   return `https://meet.google.com/${seg(3)}-${seg(4)}-${seg(3)}`;
 }
 
-function mockZoomUrl(): string {
-  const id = Array.from({ length: 10 }, () => Math.floor(Math.random() * 10)).join("");
-  return `https://zoom.us/j/${id}`;
-}
-
 /**
  * 業務データのフィールドをすべて空にした初期値。
  *
@@ -546,16 +671,16 @@ function emptyData() {
   return {
     persons: [] as PersonModel[],
     connections: [] as ConnectionModel[],
-    records: [] as RecordModel[],
     schedules: [] as ScheduleModel[],
+    schedulePresets: [] as SchedulePresetModel[],
     todos: [] as TodoModel[],
     memos: [] as MemoModel[],
     expenses: [] as ExpenseModel[],
     postDrafts: [] as PostDraftModel[],
-    benchmarkAccounts: [] as BenchmarkAccountModel[],
     communityGroups: [] as CommunityGroupModel[],
     communityChatMessages: [] as CommunityChatMessageModel[],
     gikaiTemplates: [] as GikaiTemplateModel[],
+    deliverables: [] as DeliverableModel[],
     residents: [] as ResidentModel[],
     secretaryMessages: [] as SecretaryMessageModel[],
     weeklyFacebookCount: 0,
@@ -576,8 +701,6 @@ function emptyAccountState() {
     ...emptyData(),
     presetPersonTags: [...DEFAULT_PRESET_PERSON_TAGS],
     planTier: "free" as PlanTier,
-    defaultMeetingProvider: "google_meet" as const,
-    defaultMeetingDurationMin: 30,
     onboardingComplete: false,
     hasOpenedHome: false,
     nekkoRsvpFor: null,
@@ -586,6 +709,9 @@ function emptyAccountState() {
     weeklyCountsWeekStart: currentWeekStart(),
     activeInviteCode: null,
     privacyNoticeAcknowledged: false,
+    // 町民管理のPINも前のアカウントから引き継がない（別人の議員がそのまま通過できてしまう）。
+    residentsPin: null as string | null,
+    residentsUnlocked: false,
     /*
      * 所有者IDも引き継がない。アカウント削除ならもう持ち主が居ないし、
      * 新規作成なら別人なので、前の議員のIDを使い回すと Supabase へ移した
@@ -601,6 +727,53 @@ function emptyAccountState() {
  */
 type Seed<T> = Omit<T, "userId">;
 type SeedResident = Omit<ResidentModel, "userId" | "visits"> & { visits: Seed<ResidentVisitModel>[] };
+
+/**
+ * ねっこの会（全ユーザーがデフォルトで参加しているコミュニティ）のシード。
+ * 初回起動時の seedData() と、既存アカウントに欠けていた場合の
+ * ensureNekkoCommunityMembership() の両方から使う（重複定義を避けるため切り出し）。
+ *
+ * 自分が作った会ではないので myRole は一般参加者。役職の異なるダミー参加者を
+ * 数名混ぜて、参加者一覧・役職バッジの見た目を最初から確認できるようにする。
+ */
+function nekkoCommunitySeed(): { group: Seed<CommunityGroupModel>; messages: CommunityChatMessageModel[] } {
+  const now = new Date();
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86400000).toISOString();
+  return {
+    group: {
+      id: "cg_nekko",
+      name: "ねっこの会 〜議員の和〜",
+      description: "近隣自治体の若手議員同士の、気軽なオンライン座談会",
+      meetingUrl: "https://zoom.us/j/1234567890",
+      myRole: "member",
+      members: [
+        { id: "cgm1", name: "佐藤 一郎", role: "organizer" },
+        { id: "cgm2", name: "鈴木 花子", role: "manager" },
+        { id: "cgm3", name: "高橋 健", role: "member" },
+        { id: "cgm4", name: "田中 美咲", role: "member" },
+      ],
+      createdAt: daysAgo(200),
+    },
+    messages: [
+      {
+        id: "ccm1",
+        groupId: "cg_nekko",
+        authorName: "佐藤 一郎",
+        isMe: false,
+        content: "次回のねっこの会、テーマは「視察報告書のまとめ方」でいきましょう！",
+        createdAt: daysAgo(3),
+      },
+      {
+        id: "ccm2",
+        groupId: "cg_nekko",
+        authorName: "鈴木 花子",
+        isMe: false,
+        content: "了解です。うちの会派で作ったフォーマットも共有しますね。",
+        createdAt: daysAgo(2),
+      },
+    ],
+  };
+}
 
 /** Flutter版 _seedData の1:1移植。初回起動時に一度だけ投入するサンプルデータ。 */
 function seedData(profile: UserProfileModel, userId: string) {
@@ -651,28 +824,6 @@ function seedData(profile: UserProfileModel, userId: string) {
     },
   ];
 
-  const records: Seed<RecordModel>[] = [
-    {
-      id: "r1",
-      content: "本町一丁目の道路の街灯が切れているとの相談。田中さんから連絡。",
-      categories: ["consultation", "person"],
-      aiConfidence: 0.9,
-      tags: [],
-      consultationStatus: "none",
-      relatedPersonId: "p1",
-      createdAt: daysAgo(2),
-    },
-    {
-      id: "r2",
-      content: "子育て支援の拡充について、次回の一般質問で取り上げたい。",
-      categories: ["question"],
-      aiConfidence: 0.85,
-      tags: [],
-      consultationStatus: "none",
-      createdAt: daysAgo(1),
-    },
-  ];
-
   const schedules: Seed<ScheduleModel>[] = [
     { id: "s1", title: "本会議", location: "議会棟 本会議場", startAt: atTime(10, 0) },
     { id: "s2", title: "商工会議所 懇談会", location: "大牟田商工会議所", startAt: atTime(15, 0) },
@@ -689,8 +840,8 @@ function seedData(profile: UserProfileModel, userId: string) {
       title: "住民相談（鈴木様）",
       startAt: atDayOffsetTime(3, 14, 0),
       endAt: atDayOffsetTime(3, 15, 0),
-      meetingProvider: "zoom",
-      meetingUrl: "https://zoom.us/j/8213456789",
+      meetingProvider: "google_meet",
+      meetingUrl: "https://meet.google.com/kbn-suzk-owl",
     },
     {
       id: "s5",
@@ -746,6 +897,24 @@ function seedData(profile: UserProfileModel, userId: string) {
 
   const memos: Seed<MemoModel>[] = [
     {
+      id: "r1",
+      content: "本町一丁目の道路の街灯が切れているとの相談。田中さんから連絡。",
+      linkTargets: ["consultation"],
+      aiConfidence: 0.9,
+      consultationStatus: "none",
+      relatedPersonId: "p1",
+      date: ymdAgo(2),
+      createdAt: daysAgo(2),
+    },
+    {
+      id: "r2",
+      content: "子育て支援の拡充について、次回の一般質問で取り上げたい。",
+      linkTargets: ["gikai_question"],
+      aiConfidence: 0.85,
+      date: ymdAgo(1),
+      createdAt: daysAgo(1),
+    },
+    {
       id: "m1",
       content:
         "駅前の駐輪場の件\n朝の通勤時間帯にあふれている。商店街の方からも「歩道が通れない」と何度か言われた。\n次の委員会で状況だけでも共有する。",
@@ -796,16 +965,6 @@ function seedData(profile: UserProfileModel, userId: string) {
     },
   ];
 
-  const benchmarkAccounts: Seed<BenchmarkAccountModel>[] = [
-    {
-      id: "b1",
-      name: "〇〇市議会議員 山田はなこ",
-      platform: "Instagram",
-      handle: "@yamada_giin",
-      note: "写真中心で親しみやすい発信スタイルが参考になる",
-    },
-  ];
-
   /*
    * 戸別訪問のサンプル。大牟田市役所の周辺に散らして、地図を開いたときに
    * 支持見込みの色分けが一目で分かる状態にしておく。
@@ -814,6 +973,7 @@ function seedData(profile: UserProfileModel, userId: string) {
     {
       id: "res1",
       name: "山本 三郎",
+      nameKana: "やまもと さぶろう",
       address: "大牟田市本町1-2-3",
       latitude: 33.0303,
       longitude: 130.4457,
@@ -826,6 +986,7 @@ function seedData(profile: UserProfileModel, userId: string) {
     {
       id: "res2",
       name: "中村 美和",
+      nameKana: "なかむら みわ",
       address: "大牟田市有明町2-5",
       latitude: 33.0281,
       longitude: 130.4489,
@@ -837,6 +998,7 @@ function seedData(profile: UserProfileModel, userId: string) {
     {
       id: "res3",
       name: "小林 健一",
+      nameKana: "こばやし けんいち",
       address: "大牟田市新町4-1",
       latitude: 33.0332,
       longitude: 130.4421,
@@ -847,6 +1009,7 @@ function seedData(profile: UserProfileModel, userId: string) {
     {
       id: "res4",
       name: "渡辺 久子",
+      nameKana: "わたなべ ひさこ",
       address: "大牟田市栄町3-8",
       latitude: 33.0268,
       longitude: 130.4432,
@@ -855,48 +1018,109 @@ function seedData(profile: UserProfileModel, userId: string) {
       visits: [],
       createdAt: daysAgo(15),
     },
-  ];
-
-  /*
-   * ねっこの会を汎用コミュニティ機能の1件としてシードする。自分が作った会
-   * ではないので myRole は一般参加者。役職の異なるダミー参加者を数名混ぜて、
-   * 参加者一覧・役職バッジの見た目を最初から確認できるようにする。
-   */
-  const communityGroups: Seed<CommunityGroupModel>[] = [
     {
-      id: "cg_nekko",
-      name: "ねっこの会 〜議員の和〜",
-      description: "近隣自治体の若手議員同士の、気軽なオンライン座談会",
-      meetingUrl: "https://zoom.us/j/1234567890",
-      myRole: "member",
-      members: [
-        { id: "cgm1", name: "佐藤 一郎", role: "organizer" },
-        { id: "cgm2", name: "鈴木 花子", role: "manager" },
-        { id: "cgm3", name: "高橋 健", role: "member" },
-        { id: "cgm4", name: "田中 美咲", role: "member" },
+      id: "res5",
+      name: "青木 陽子",
+      nameKana: "あおき ようこ",
+      address: "大牟田市明治町1-4",
+      latitude: 33.0316,
+      longitude: 130.4475,
+      phone: "0944-11-2222",
+      supportLevel: "certain",
+      memo: "PTA会長。学童保育の増設を熱心に訴えている。",
+      visits: [
+        { id: "v4", visitedAt: daysAgo(25), met: true, note: "学童保育の件で意見交換" },
+        { id: "v5", visitedAt: daysAgo(3), met: true },
       ],
-      createdAt: daysAgo(200),
-    },
-  ];
-
-  const communityChatMessages: CommunityChatMessageModel[] = [
-    {
-      id: "ccm1",
-      groupId: "cg_nekko",
-      authorName: "佐藤 一郎",
-      isMe: false,
-      content: "次回のねっこの会、テーマは「視察報告書のまとめ方」でいきましょう！",
-      createdAt: daysAgo(3),
+      createdAt: daysAgo(90),
     },
     {
-      id: "ccm2",
-      groupId: "cg_nekko",
-      authorName: "鈴木 花子",
-      isMe: false,
-      content: "了解です。うちの会派で作ったフォーマットも共有しますね。",
+      id: "res6",
+      name: "佐々木 誠",
+      nameKana: "ささき まこと",
+      address: "大牟田市橋口町2-1",
+      latitude: 33.0255,
+      longitude: 130.4408,
+      phone: "0944-11-3333",
+      supportLevel: "likely",
+      visits: [{ id: "v6", visitedAt: daysAgo(40), met: false, note: "不在。ポストに名刺を投函" }],
+      createdAt: daysAgo(70),
+    },
+    {
+      id: "res7",
+      name: "田中 律子",
+      nameKana: "たなか りつこ",
+      address: "大牟田市白金町5-2",
+      latitude: 33.029,
+      longitude: 130.4501,
+      supportLevel: "neutral",
+      memo: "介護中のご家族がいる。福祉サービスの相談を受けた。",
+      visits: [{ id: "v7", visitedAt: daysAgo(8), met: true, note: "介護保険の相談" }],
+      createdAt: daysAgo(45),
+    },
+    {
+      id: "res8",
+      name: "藤田 修",
+      nameKana: "ふじた おさむ",
+      address: "大牟田市田隈2-3",
+      // 住所が番地まで特定できなかった想定。未配置一覧・「地図に置く」導線の確認用。
+      supportLevel: "neutral",
+      visits: [],
+      createdAt: daysAgo(6),
+    },
+    {
+      id: "res9",
+      name: "松本 加奈",
+      nameKana: "まつもと かな",
+      address: "大牟田市小浜町1-9",
+      latitude: 33.0344,
+      longitude: 130.4467,
+      phone: "0944-11-4444",
+      supportLevel: "likely",
+      memo: "商店街の若手経営者。空き店舗対策に関心。",
+      visits: [{ id: "v8", visitedAt: daysAgo(18), met: true }],
+      createdAt: daysAgo(50),
+    },
+    {
+      id: "res10",
+      name: "六角 一美",
+      nameKana: "ろっかく かずみ",
+      address: "大牟田市草木3-6",
+      latitude: 33.0221,
+      longitude: 130.4389,
+      supportLevel: "unlikely",
+      memo: "以前の道路工事の件で行政に不信感がある。丁寧な説明が必要。",
+      visits: [{ id: "v9", visitedAt: daysAgo(33), met: true, note: "道路工事の経緯を説明した" }],
+      createdAt: daysAgo(55),
+    },
+    {
+      id: "res11",
+      name: "岡田 隆",
+      nameKana: "おかだ たかし",
+      address: "大牟田市手鎌4-7",
+      // こちらも住所のみで座標は未設定（複数人が未配置のケースを確認できるように）。
+      phone: "0944-11-5555",
+      supportLevel: "certain",
+      visits: [],
       createdAt: daysAgo(2),
     },
+    {
+      id: "res12",
+      name: "高橋 由美",
+      nameKana: "たかはし ゆみ",
+      address: "大牟田市松原町2-11",
+      latitude: 33.0359,
+      longitude: 130.4443,
+      supportLevel: "neutral",
+      memo: "町内の防災訓練の世話役。避難所の運営に詳しい。",
+      visits: [{ id: "v10", visitedAt: daysAgo(60), met: true, note: "防災訓練の反省点を聞いた" }],
+      createdAt: daysAgo(100),
+    },
   ];
+
+  const nekkoSeed = nekkoCommunitySeed();
+  const communityGroups: Seed<CommunityGroupModel>[] = [nekkoSeed.group];
+  const communityChatMessages: CommunityChatMessageModel[] = nekkoSeed.messages;
 
   const gikaiTemplates: Seed<GikaiTemplateModel>[] = [
     {
@@ -907,6 +1131,63 @@ function seedData(profile: UserProfileModel, userId: string) {
       body: "件名・質問要旨・質問項目の3段構成。提出は開会日の3日前まで。",
       createdAt: daysAgo(120),
     },
+    {
+      id: "tmpl2",
+      templateType: "shisatsu_hokoku",
+      templateName: "視察報告書フォーマット",
+      councilName: "大牟田市議会",
+      body: "視察先・目的・概要・所感・今後の提言の5段構成。写真は3枚まで添付可。",
+      createdAt: daysAgo(95),
+    },
+    {
+      id: "tmpl3",
+      templateType: "seimu_katsudo",
+      templateName: "政務活動費収支報告書フォーマット",
+      councilName: "大牟田市議会",
+      body: "費目別内訳・支出件数・領収書との突合欄の3段構成。四半期ごとに提出。",
+      createdAt: daysAgo(60),
+    },
+    {
+      id: "tmpl4",
+      templateType: "gikaidayori",
+      templateName: "議会だより原稿フォーマット",
+      councilName: "大牟田市議会",
+      body: "見出し・本文200字以内・顔写真1枚の構成。次号の締切は毎月20日。",
+      createdAt: daysAgo(30),
+    },
+  ];
+
+  const deliverables: Seed<DeliverableModel>[] = [
+    {
+      id: "dlv1",
+      type: "tsukoku_sho",
+      title: "子育て支援の拡充",
+      body:
+        "子育て支援の拡充について\n\n「子育て支援の拡充」について、一般質問を行います。\n\n" +
+        "本市においても「子育て支援の拡充」は住民の関心が高いテーマであり、他自治体の先進事例や本市の現状を踏まえ、以下の点について市の見解を伺います。\n\n" +
+        "第一に、現状の取り組みと課題認識について。\n第二に、今後の具体的な施策の方向性について。\n第三に、実施にあたってのスケジュールと予算措置について。\n\n" +
+        "待機児童の解消に向けた具体策の提示に向け、前向きなご答弁をお願いいたします。",
+      createdAt: daysAgo(18),
+    },
+    {
+      id: "dlv2",
+      type: "shisatsu_hokoku",
+      title: "〇〇市 子育て支援センター",
+      body:
+        "【視察報告書】\n視察先：〇〇市 子育て支援センター\n目的：子育て支援施策の先進事例調査\n\n" +
+        "■概要\n〇〇市では子育て支援センターを中心に、地域全体で子育て家庭を支える体制を構築している。\n\n" +
+        "■所感\n本市でも同様の拠点整備を検討する価値がある。特に相談窓口の一本化は参考になる。\n\n" +
+        "■今後の提言\n次期計画に拠点整備の検討を盛り込むことを提案する。",
+      createdAt: daysAgo(24),
+    },
+    {
+      id: "dlv3",
+      type: "seimu_katsudo",
+      title: "今年度分",
+      body:
+        "【政務活動費収支報告書】 対象期間：今年度 支出件数：8件 支出合計：¥184,600\n■費目別内訳\n・広報費：¥62,000\n・交通費：¥38,400\n・調査研究費：¥84,200\n\n■備考\n上記は記録された領収書データに基づく自動集計です。提出前に証憑（領収書原本）との突合をお願いします。",
+      createdAt: daysAgo(10),
+    },
   ];
 
   // 所有者はここで一度に押す。サンプルも議員が作った行と同じ扱いにしておかないと、
@@ -915,19 +1196,18 @@ function seedData(profile: UserProfileModel, userId: string) {
 
   return {
     persons: own(persons),
-    records: own(records),
     schedules: own(schedules),
     todos: own(todos),
     memos: own(memos),
     expenses: own(expenses),
     postDrafts: own(postDrafts),
-    benchmarkAccounts: own(benchmarkAccounts),
     communityGroups: own(communityGroups),
     communityChatMessages,
     weeklyFacebookCount: 1,
     weeklyLineCount: 0,
     profile,
     gikaiTemplates: own(gikaiTemplates),
+    deliverables: own(deliverables),
     // 訪問履歴も行なので、入れ子の中まで押す
     residents: own(residents).map((r) => ({ ...r, visits: own(r.visits) })),
     secretaryMessages: [] as SecretaryMessageModel[],
@@ -1042,6 +1322,16 @@ export const useAppStore = create<AppState>()(
         });
       },
 
+      ensureNekkoCommunityMembership: () => {
+        if (get().communityGroups.some((g) => g.id === "cg_nekko")) return;
+        const userId = get().ensureUserId();
+        const { group, messages } = nekkoCommunitySeed();
+        set((state) => ({
+          communityGroups: [...state.communityGroups, { ...group, userId }],
+          communityChatMessages: [...state.communityChatMessages, ...messages],
+        }));
+      },
+
       weeklyCountsWeekStart: currentWeekStart(),
       rollWeeklyCounts: () =>
         set((state) => {
@@ -1057,6 +1347,16 @@ export const useAppStore = create<AppState>()(
        */
       isAuthenticated: false,
       authEmail: null,
+      residentsPin: null,
+      residentsUnlocked: false,
+      setResidentsPin: (pin) => set({ residentsPin: pin, residentsUnlocked: true }),
+      unlockResidents: (pin) => {
+        if (pin !== get().residentsPin) return false;
+        set({ residentsUnlocked: true });
+        return true;
+      },
+      resetResidentsPin: (newPin) => set({ residentsPin: newPin, residentsUnlocked: true }),
+      lockResidents: () => set({ residentsUnlocked: false }),
       currentUserId: null,
       ensureUserId: () => {
         const existing = get().currentUserId;
@@ -1078,7 +1378,8 @@ export const useAppStore = create<AppState>()(
         // Googleカレンダーの認可はメモリ上に持っている。切らずにログアウトすると、
         // 次にこの端末を使う議員の予定が前の議員のカレンダーへ書き込まれる。
         googleCalendarService.disconnect();
-        set({ isAuthenticated: false, sessionStartedAt: null });
+        // 町民管理のPIN通過も、ログインセッションが終わったらリセットする。
+        set({ isAuthenticated: false, sessionStartedAt: null, residentsUnlocked: false });
       },
 
       startNewAccount: ({ email, displayName }) => {
@@ -1099,6 +1400,9 @@ export const useAppStore = create<AppState>()(
            */
           dataSeeded: true,
         }));
+        // ねっこの会だけは、空から始まる新アカウントでも例外的に最初から参加済みにする
+        // （全ユーザーがデフォルトで参加している想定のコミュニティのため）。
+        get().ensureNekkoCommunityMembership();
       },
 
       sessionStartedAt: null,
@@ -1131,13 +1435,7 @@ export const useAppStore = create<AppState>()(
       planTier: "free",
       setPlanTier: (tier) => set({ planTier: tier }),
 
-      defaultMeetingProvider: "google_meet",
-      defaultMeetingDurationMin: 30,
-      updateMeetingDefaults: ({ provider, durationMin }) =>
-        set((state) => ({
-          defaultMeetingProvider: provider ?? state.defaultMeetingProvider,
-          defaultMeetingDurationMin: durationMin ?? state.defaultMeetingDurationMin,
-        })),
+      generateMeetingUrl: () => mockMeetUrl(),
 
       // setはshallowマージなので、ここで返さないミューテーター/派生ゲッター関数群は
       // そのまま維持される（emptyData()はデータフィールドのみを返す設計）。
@@ -1204,66 +1502,20 @@ export const useAppStore = create<AppState>()(
             : {}
         ),
 
-      addRecord: ({ content, categories, aiConfidence, photoUrl, relatedPersonId }) => {
-        const now = new Date();
-        const id = `r_${now.getTime()}`;
-        const userId = get().ensureUserId();
-        const record: RecordModel = {
-          id,
-          userId,
-          content,
-          categories,
-          aiConfidence,
-          photoUrl,
-          relatedPersonId,
-          tags: [],
-          consultationStatus: "none",
-          createdAt: now.toISOString(),
-        };
-        set((state) => {
-          let schedules = state.schedules;
-          let todos = state.todos;
-          const shortTitle = content.length > 20 ? `${content.slice(0, 20)}…` : content;
-          if (categories.includes("schedule")) {
-            schedules = [
-              ...schedules,
-              {
-                id: `auto_s_${now.getTime()}`,
-                userId,
-                title: shortTitle,
-                startAt: new Date(now.getTime() + 86400000).toISOString(),
-              },
-            ];
-          }
-          if (categories.includes("todo")) {
-            todos = [
-              ...todos,
-              {
-                id: `auto_t_${now.getTime()}`,
-                userId,
-                title: shortTitle,
-                dueDate: new Date(now.getTime() + 3 * 86400000).toISOString(),
-                isCompleted: false,
-                priority: "medium",
-              },
-            ];
-          }
-          return { records: [record, ...state.records], schedules, todos };
-        });
-      },
-
       // 投票日・公示日をspecialSchedulesへ二重に書く処理は撤去した。
       // schedules自体が永続化されるようになり、退避先を持つ意味が無くなったため
       // （specialSchedulesはv0データの引き継ぎ専用フィールドとして残っている）。
-      addSchedule: ({ title, location, startAt, endAt, scheduleType, meetingUrl }) => {
+      addSchedule: ({ title, content, location, startAt, endAt, scheduleType, meetingProvider, meetingUrl }) => {
         const schedule: ScheduleModel = {
           id: `manual_s_${Date.now()}`,
           userId: get().ensureUserId(),
           title,
+          content,
           location,
           startAt,
           endAt,
           scheduleType,
+          meetingProvider,
           meetingUrl,
         };
         set((state) => ({ schedules: [...state.schedules, schedule] }));
@@ -1280,12 +1532,16 @@ export const useAppStore = create<AppState>()(
               ? {
                   ...s,
                   ...(params.title !== undefined && { title: params.title }),
+                  ...(params.content !== undefined && { content: params.content || undefined }),
                   // 空文字は「消す」の意味。未指定（undefined）と区別する
                   ...(params.location !== undefined && { location: params.location || undefined }),
                   ...(params.startAt !== undefined && { startAt: params.startAt }),
                   ...(params.endAt !== undefined && { endAt: params.endAt ?? undefined }),
                   // 投票日・公示日から通常の予定へ戻せるよう、null を受け付ける
                   ...(params.scheduleType !== undefined && { scheduleType: params.scheduleType ?? undefined }),
+                  ...(params.meetingProvider !== undefined && {
+                    meetingProvider: params.meetingProvider ?? undefined,
+                  }),
                   ...(params.meetingUrl !== undefined && { meetingUrl: params.meetingUrl ?? undefined }),
                 }
               : s
@@ -1295,21 +1551,22 @@ export const useAppStore = create<AppState>()(
       removeSchedule: (id) =>
         set((state) => ({ schedules: state.schedules.filter((s) => s.id !== id) })),
 
-      addMeeting: ({ title, provider, startAt, endAt }) => {
-        const meeting: ScheduleModel = {
-          id: `meeting_${Date.now()}`,
+      addSchedulePreset: ({ title, location, durationMinutes, scheduleType }) => {
+        const preset: SchedulePresetModel = {
+          id: `sp_${Date.now()}`,
           userId: get().ensureUserId(),
           title,
-          startAt,
-          endAt,
-          meetingProvider: provider,
-          meetingUrl: provider === "zoom" ? mockZoomUrl() : mockMeetUrl(),
+          location,
+          durationMinutes,
+          scheduleType,
         };
-        set((state) => ({ schedules: [...state.schedules, meeting] }));
-        return meeting;
+        set((state) => ({ schedulePresets: [...state.schedulePresets, preset] }));
       },
 
-      addTodo: ({ title, description, dueDate, priority }) => {
+      removeSchedulePreset: (id) =>
+        set((state) => ({ schedulePresets: state.schedulePresets.filter((p) => p.id !== id) })),
+
+      addTodo: ({ title, description, dueDate, priority, notifyDaysBefore, notifyMinutesBefore }) => {
         const userId = get().ensureUserId();
         set((state) => ({
           todos: [
@@ -1322,6 +1579,8 @@ export const useAppStore = create<AppState>()(
               dueDate,
               isCompleted: false,
               priority: priority ?? "medium",
+              notifyDaysBefore,
+              notifyMinutesBefore,
             },
           ],
         }));
@@ -1355,6 +1614,12 @@ export const useAppStore = create<AppState>()(
                   ...(params.description !== undefined && { description: params.description ?? undefined }),
                   ...(params.dueDate !== undefined && { dueDate: params.dueDate ?? undefined }),
                   ...(params.priority !== undefined && { priority: params.priority }),
+                  ...(params.notifyDaysBefore !== undefined && {
+                    notifyDaysBefore: params.notifyDaysBefore ?? undefined,
+                  }),
+                  ...(params.notifyMinutesBefore !== undefined && {
+                    notifyMinutesBefore: params.notifyMinutesBefore ?? undefined,
+                  }),
                 }
               : t
           ),
@@ -1362,16 +1627,58 @@ export const useAppStore = create<AppState>()(
 
       removeTodo: (id) => set((state) => ({ todos: state.todos.filter((t) => t.id !== id) })),
 
-      addMemo: ({ content, date }) => {
+      addMemo: ({ content, date, linkTargets, aiConfidence, photoUrl, relatedPersonId }) => {
         const now = new Date();
+        const userId = get().ensureUserId();
         const memo: MemoModel = {
-          id: `manual_m_${Date.now()}`,
-          userId: get().ensureUserId(),
+          id: `m_${now.getTime()}`,
+          userId,
           content,
           date: date ?? toYmd(now),
           createdAt: now.toISOString(),
+          linkTargets: normalizeMemoLinkTargets(linkTargets),
+          aiConfidence,
+          photoUrl,
+          relatedPersonId,
+          consultationStatus: linkTargets?.includes("consultation") ? "none" : undefined,
         };
-        set((state) => ({ memos: [...state.memos, memo] }));
+        /*
+         * 「カレンダー」「Todo」を含めて紐づけた場合は、その場で対応するカレンダー
+         * 予定・ToDoも自動生成する（記録をメモへ統合する前から引き継いでいる
+         * 自動化）。議会準備の3種類・住民相談・ただのメモは、そのウィザードの
+         * 「メモから選ぶ」ステップ等で拾える材料として保存するだけで、
+         * 自動でカレンダー予定・ToDo・文書を作ることはしない。
+         */
+        const shortTitle = content.length > 20 ? `${content.slice(0, 20)}…` : content;
+        set((state) => {
+          let schedules = state.schedules;
+          let todos = state.todos;
+          if (linkTargets?.includes("calendar")) {
+            schedules = [
+              ...schedules,
+              {
+                id: `auto_s_${now.getTime()}`,
+                userId,
+                title: shortTitle,
+                startAt: new Date(now.getTime() + 86400000).toISOString(),
+              },
+            ];
+          }
+          if (linkTargets?.includes("todo")) {
+            todos = [
+              ...todos,
+              {
+                id: `auto_t_${now.getTime()}`,
+                userId,
+                title: shortTitle,
+                dueDate: new Date(now.getTime() + 3 * 86400000).toISOString(),
+                isCompleted: false,
+                priority: "medium",
+              },
+            ];
+          }
+          return { memos: [...state.memos, memo], schedules, todos };
+        });
         // 予定と同じく、書いた直後のメモを呼び出し側が追えるように実体を返す。
         return memo;
       },
@@ -1384,6 +1691,14 @@ export const useAppStore = create<AppState>()(
                   ...m,
                   ...(params.content !== undefined && { content: params.content }),
                   ...(params.date !== undefined && { date: params.date }),
+                  ...(params.linkTargets !== undefined && {
+                    linkTargets: normalizeMemoLinkTargets(params.linkTargets),
+                    consultationStatus:
+                      params.linkTargets?.includes("consultation") ? (m.consultationStatus ?? "none") : undefined,
+                  }),
+                  ...(params.relatedPersonId !== undefined && {
+                    relatedPersonId: params.relatedPersonId ?? undefined,
+                  }),
                   updatedAt: new Date().toISOString(),
                 }
               : m
@@ -1392,19 +1707,13 @@ export const useAppStore = create<AppState>()(
 
       removeMemo: (id) => set((state) => ({ memos: state.memos.filter((m) => m.id !== id) })),
 
-      addBenchmarkAccount: ({ name, platform, handle, note }) => {
-        const userId = get().ensureUserId();
+      /*
+       * これまで relatedPersonId を後から設定する手段が無く、人物詳細の
+       * 「関連する相談」はサンプルの1件を除いて永久に空だった。
+       */
+      setMemoRelatedPerson: (memoId, personId) =>
         set((state) => ({
-          benchmarkAccounts: [
-            ...state.benchmarkAccounts,
-            { id: `bm_${Date.now()}`, userId, name, platform, handle, note },
-          ],
-        }));
-      },
-
-      removeBenchmarkAccount: (id) =>
-        set((state) => ({
-          benchmarkAccounts: state.benchmarkAccounts.filter((b) => b.id !== id),
+          memos: state.memos.map((m) => (m.id === memoId ? { ...m, relatedPersonId: personId ?? undefined } : m)),
         })),
 
       addCommunityGroup: ({ name, description, meetingUrl }) => {
@@ -1468,7 +1777,7 @@ export const useAppStore = create<AppState>()(
           ),
         })),
 
-      addCommunityChatMessage: ({ groupId, content }) => {
+      addCommunityChatMessage: ({ groupId, content, isStamp, photoUrl, attachmentName, attachmentKind }) => {
         const message: CommunityChatMessageModel = {
           id: `ccm_${Date.now()}`,
           groupId,
@@ -1476,9 +1785,19 @@ export const useAppStore = create<AppState>()(
           isMe: true,
           content,
           createdAt: new Date().toISOString(),
+          ...(isStamp ? { isStamp: true } : {}),
+          ...(photoUrl ? { photoUrl } : {}),
+          ...(attachmentName ? { attachmentName, attachmentKind } : {}),
         };
         set((state) => ({ communityChatMessages: [...state.communityChatMessages, message] }));
       },
+
+      setCommunityChatMessagePinScope: (id, scope) =>
+        set((state) => ({
+          communityChatMessages: state.communityChatMessages.map((m) =>
+            m.id === id ? { ...m, pinScope: scope ?? undefined } : m
+          ),
+        })),
 
       addGikaiTemplate: ({ templateType, templateName, councilName, body }) => {
         const userId = get().ensureUserId();
@@ -1498,23 +1817,46 @@ export const useAppStore = create<AppState>()(
         }));
       },
 
+      updateGikaiTemplate: (id, params) =>
+        set((state) => ({
+          gikaiTemplates: state.gikaiTemplates.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  ...(params.templateType !== undefined && { templateType: params.templateType }),
+                  ...(params.templateName !== undefined && { templateName: params.templateName }),
+                  ...(params.councilName !== undefined && { councilName: params.councilName || undefined }),
+                  ...(params.body !== undefined && { body: params.body }),
+                }
+              : t
+          ),
+        })),
+
       removeGikaiTemplate: (id) =>
         set((state) => ({
           gikaiTemplates: state.gikaiTemplates.filter((t) => t.id !== id),
         })),
 
-      setRecordRelatedPerson: (recordId, personId) =>
-        set((state) => ({
-          records: state.records.map((r) =>
-            r.id === recordId ? { ...r, relatedPersonId: personId ?? undefined } : r
-          ),
-        })),
+      addDeliverable: ({ type, title, body, attachments }) => {
+        const deliverable: DeliverableModel = {
+          id: `dlv_${Date.now()}`,
+          userId: get().ensureUserId(),
+          type,
+          title,
+          body,
+          attachments,
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ deliverables: [deliverable, ...state.deliverables] }));
+        return deliverable;
+      },
 
-      updateConsultationStatus: (recordId, status) =>
+      removeDeliverable: (id) =>
+        set((state) => ({ deliverables: state.deliverables.filter((d) => d.id !== id) })),
+
+      updateConsultationStatus: (memoId, status) =>
         set((state) => ({
-          records: state.records.map((r) =>
-            r.id === recordId ? { ...r, consultationStatus: status } : r
-          ),
+          memos: state.memos.map((m) => (m.id === memoId ? { ...m, consultationStatus: status } : m)),
         })),
 
       updatePersonTags: (personId, tags) =>
@@ -1554,7 +1896,8 @@ export const useAppStore = create<AppState>()(
           name: sample.name,
           councilName: sample.councilName,
           email,
-          connectedAt: new Date().toISOString(),
+          status: "pending",
+          requestedAt: new Date().toISOString(),
         };
         set((state) => ({ connections: [connection, ...state.connections] }));
         return connection;
@@ -1563,11 +1906,49 @@ export const useAppStore = create<AppState>()(
       removeConnection: (id) =>
         set((state) => ({ connections: state.connections.filter((c) => c.id !== id) })),
 
-      addResident: ({ name, address, latitude, longitude, phone, memo, supportLevel }) => {
+      /**
+       * QRコードを読み取ってのつながり交換。相手のQRコードには相手自身の
+       * 本物のプロフィール（名前・議会名・メールアドレス）が入っているため、
+       * addConnection（メールアドレスだけからハッシュでダミー人物を選ぶ）とは違い、
+       * 読み取った内容をそのまま使う。承諾フローはメールと同じ「保留中」から始める。
+       */
+      addConnectionFromScan: ({ name, councilName, email }) => {
+        const connection: ConnectionModel = {
+          id: `conn_${Date.now()}`,
+          userId: get().ensureUserId(),
+          name,
+          councilName,
+          email,
+          status: "pending",
+          requestedAt: new Date().toISOString(),
+        };
+        set((state) => ({ connections: [connection, ...state.connections] }));
+        return connection;
+      },
+
+      /**
+       * 交換リクエストへの承諾・辞退。実際の相手アプリとは通信しないモックのため、
+       * 本来は相手側が押す操作をこの端末上で自分が代わりに行う想定（UI側で明示）。
+       * 辞退は「交換不成立」として、そのままリクエストごと消す。
+       */
+      respondToConnection: (id, accept) => {
+        if (!accept) {
+          set((state) => ({ connections: state.connections.filter((c) => c.id !== id) }));
+          return;
+        }
+        set((state) => ({
+          connections: state.connections.map((c) =>
+            c.id === id ? { ...c, status: "accepted", connectedAt: new Date().toISOString() } : c
+          ),
+        }));
+      },
+
+      addResident: ({ name, nameKana, address, latitude, longitude, phone, memo, supportLevel }) => {
         const resident: ResidentModel = {
           id: `res_${Date.now()}`,
           userId: get().ensureUserId(),
           name,
+          nameKana,
           address,
           latitude,
           longitude,
@@ -1588,6 +1969,7 @@ export const useAppStore = create<AppState>()(
               ? {
                   ...r,
                   ...(params.name !== undefined && { name: params.name }),
+                  ...(params.nameKana !== undefined && { nameKana: params.nameKana || undefined }),
                   /*
                    * 空文字は「消す」の意味なので undefined に落とす。そのまま
                    * 空文字を入れると、住所を消したのに一覧へ空行が出たり、
@@ -1727,13 +2109,6 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
-      meetings: () => {
-        const state = get();
-        return [...state.schedules]
-          .filter((s) => !!s.meetingUrl)
-          .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
-      },
-
       todaySchedules: () => {
         const state = get();
         const now = new Date();
@@ -1769,12 +2144,91 @@ export const useAppStore = create<AppState>()(
           .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
       },
 
+      dueSoonTodos: () => {
+        const state = get();
+        if (!state.profile.notifyTodoDue) return [];
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        return [...state.todos]
+          .filter((t) => {
+            if (t.isCompleted || !t.dueDate) return false;
+            const due = new Date(t.dueDate);
+            // 期限切れ（overdueTodos側）はここでは扱わない
+            if (due < todayStart) return false;
+            /*
+             * dueDateは日付のみ（時刻を持たない）ため、締切の実時刻を
+             * 期限日の終わり（23:59:59）とみなす。「何日前から知らせるか」は
+             * ToDoごとに上書きでき（notifyDaysBefore）、個別設定が無ければ
+             * 設定画面の既定値（todoDueNotifyDays）を使う。
+             *
+             * 当日（0日前）の場合だけ日単位では粗すぎるため、分単位
+             * （notifyMinutesBefore／todoDueNotifyMinutesOnDay）で締切からの
+             * 残り時間を見る。それ以外（N日前、N≧1）は「期限のN日前の0時」を
+             * 通知開始の起点にする（カレンダー感覚と合わせるため。以前は
+             * 「締切の終わり - N*24時間」で計算しており、例えば期限の前日
+             * 23:59:59になるまで「1日前」の表示が出ない、という体感とズレた
+             * 動きになっていた）。
+             */
+            const endOfDueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 23, 59, 59, 999);
+            const remaining = endOfDueDay.getTime() - now.getTime();
+            if (remaining <= 0) return false;
+            const notifyDaysBefore = t.notifyDaysBefore ?? state.profile.todoDueNotifyDays;
+            if (notifyDaysBefore === 0) {
+              const thresholdMs = (t.notifyMinutesBefore ?? state.profile.todoDueNotifyMinutesOnDay) * 60_000;
+              return remaining <= thresholdMs;
+            }
+            const notifyStart = new Date(
+              due.getFullYear(),
+              due.getMonth(),
+              due.getDate() - notifyDaysBefore,
+              0,
+              0,
+              0,
+              0
+            );
+            return now.getTime() >= notifyStart.getTime();
+          })
+          .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
+      },
+
+      upcomingSchedules: () => {
+        const state = get();
+        if (!state.profile.notifySchedule) return [];
+        const now = new Date();
+        const thresholdMs = state.profile.scheduleNotifyMinutes * 60_000;
+        return [...state.schedules]
+          .filter((s) => {
+            const remaining = new Date(s.startAt).getTime() - now.getTime();
+            return remaining > 0 && remaining <= thresholdMs;
+          })
+          .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
+      },
+
       reminderPersons: () => {
         const state = get();
         const threshold = state.profile.reminderDays;
         return state.persons
           .filter((p) => (daysSinceLastContact(p) ?? 999) >= threshold)
           .sort((a, b) => (daysSinceLastContact(b) ?? 0) - (daysSinceLastContact(a) ?? 0));
+      },
+
+      matchedConnectionForPerson: (personId) => {
+        const state = get();
+        const person = state.persons.find((p) => p.id === personId);
+        if (!person?.email) return undefined;
+        const normalized = normalizeEmail(person.email);
+        if (!normalized) return undefined;
+        return state.connections.find(
+          (c) => c.status === "accepted" && normalizeEmail(c.email) === normalized
+        );
+      },
+
+      matchedPersonForConnection: (connectionId) => {
+        const state = get();
+        const connection = state.connections.find((c) => c.id === connectionId);
+        if (!connection || connection.status !== "accepted") return undefined;
+        const normalized = normalizeEmail(connection.email);
+        return state.persons.find((p) => p.email && normalizeEmail(p.email) === normalized);
       },
 
       thisMonthExpenses: () => {
@@ -1820,8 +2274,6 @@ export const useAppStore = create<AppState>()(
         hasOpenedHome: state.hasOpenedHome,
         presetPersonTags: state.presetPersonTags,
         planTier: state.planTier,
-        defaultMeetingProvider: state.defaultMeetingProvider,
-        defaultMeetingDurationMin: state.defaultMeetingDurationMin,
         nekkoRsvpFor: state.nekkoRsvpFor,
         nekkoScheduleId: state.nekkoScheduleId,
         specialSchedules: state.specialSchedules,
@@ -1832,25 +2284,46 @@ export const useAppStore = create<AppState>()(
         sessionStartedAt: state.sessionStartedAt,
         activeInviteCode: state.activeInviteCode,
         privacyNoticeAcknowledged: state.privacyNoticeAcknowledged,
+        residentsPin: state.residentsPin,
+        residentsUnlocked: state.residentsUnlocked,
         // ここから下が今回追加した業務データ本体
         persons: state.persons,
         connections: state.connections,
-        records: state.records,
         schedules: state.schedules,
+        schedulePresets: state.schedulePresets,
         todos: state.todos,
         memos: state.memos,
         expenses: state.expenses,
         postDrafts: state.postDrafts,
-        benchmarkAccounts: state.benchmarkAccounts,
         communityGroups: state.communityGroups,
         communityChatMessages: state.communityChatMessages,
         gikaiTemplates: state.gikaiTemplates,
+        deliverables: state.deliverables,
         residents: state.residents,
         secretaryMessages: state.secretaryMessages,
         weeklyFacebookCount: state.weeklyFacebookCount,
         weeklyLineCount: state.weeklyLineCount,
         weeklyCountsWeekStart: state.weeklyCountsWeekStart,
       }),
+      /*
+       * デフォルトのmergeは各トップレベルキーを丸ごと上書きする浅いマージ。
+       * profileは1つの大きなオブジェクトなので、あとからUserProfileModelに
+       * フィールドを追加しても、それ以前に保存された古いprofileにはそのまま
+       * 存在せずundefinedになる（例: residentsLockMinutesを追加した後も、
+       * それ以前からのプロフィールでは値が無く、undefined * 60000 = NaN と
+       * なって離席自動ロックのタイマーが実質0msで発火し、町民管理のPINを
+       * 解除した直後に即座に再ロックされて入れなくなっていた）。
+       * profileだけはdefaultProfileを土台に浅くマージし、保存済みに無い
+       * フィールドは常に既定値で埋まるようにする。
+       */
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<AppState>;
+        return {
+          ...currentState,
+          ...persisted,
+          profile: { ...currentState.profile, ...(persisted.profile ?? {}) },
+        };
+      },
       version: 3,
       migrate: (persisted, version) => {
         let state = (persisted ?? {}) as Record<string, unknown>;
@@ -1911,15 +2384,25 @@ export { daysSinceLastContact };
  * useShallow で浅い等価比較に切り替えることで、中身が同じなら再レンダーしないように
  * ここで一括対処する（呼び出し側は普通のフックとして使うだけでよい）。
  */
-export const useMeetings = () => useAppStore(useShallow((s) => s.meetings()));
 export const useTodaySchedules = () => useAppStore(useShallow((s) => s.todaySchedules()));
 export const usePendingTodos = () => useAppStore(useShallow((s) => s.pendingTodos()));
 export const useOverdueTodos = () => useAppStore(useShallow((s) => s.overdueTodos()));
+export const useDueSoonTodos = () => useAppStore(useShallow((s) => s.dueSoonTodos()));
+export const useUpcomingSchedules = () => useAppStore(useShallow((s) => s.upcomingSchedules()));
 export const useReminderPersons = () => useAppStore(useShallow((s) => s.reminderPersons()));
 export const useThisMonthExpenses = () => useAppStore(useShallow((s) => s.thisMonthExpenses()));
 export const useThisMonthExpensesByCategory = () =>
   useAppStore(useShallow((s) => s.thisMonthExpensesByCategory()));
 export const useThisMonthExpenseTotal = () => useAppStore((s) => s.thisMonthExpenseTotal());
+/*
+ * find()で配列中の既存の要素をそのまま返すだけなので、配列自体が変わらない限り
+ * 参照が安定する（上のuseShallowが必要な派生ゲッターとは違い、毎回新しい配列/
+ * オブジェクトを作らない）。そのため素の選択関数のままでよい。
+ */
+export const useMatchedConnectionForPerson = (personId: string) =>
+  useAppStore((s) => s.matchedConnectionForPerson(personId));
+export const useMatchedPersonForConnection = (connectionId: string) =>
+  useAppStore((s) => s.matchedPersonForConnection(connectionId));
 
 /**
  * skipHydration:true にしているため、明示的に rehydrate() を呼ぶまで
@@ -1944,6 +2427,9 @@ export function useStoreHydrated(): boolean {
       // 初回起動（＝保存データが無い、またはv0からの移行）のときだけ
       // サンプルデータを投入する。2回目以降は保存された内容がそのまま残る。
       useAppStore.getState().ensureSeedData();
+      // ねっこの会は全ユーザーがデフォルトで参加している想定のため、
+      // この機能追加より前からのアカウントにも毎回チェックして補う。
+      useAppStore.getState().ensureNekkoCommunityMembership();
       // 週をまたいでいれば「今週のSNS発信」を0に戻す。
       useAppStore.getState().rollWeeklyCounts();
       // 永続化された会話履歴を直近ぶんへ切り詰める。

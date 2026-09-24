@@ -1,4 +1,4 @@
-import type { RecordModel } from "@/types/models";
+import type { MemoModel } from "@/types/models";
 import { formatYen } from "@/lib/currencyFormat";
 
 /**
@@ -28,10 +28,10 @@ function extractThemeFromRecord(content: string): string {
   return theme.length > 0 ? theme : content.trim();
 }
 
-export function suggestThemes(records: RecordModel[]): string[] {
-  const fromRecords = records
-    .filter((r) => r.categories.includes("question"))
-    .map((r) => extractThemeFromRecord(r.content));
+export function suggestThemes(memos: MemoModel[]): string[] {
+  const fromRecords = memos
+    .filter((m) => m.linkTargets?.includes("gikai_question"))
+    .map((m) => extractThemeFromRecord(m.content));
   const defaults = ["子育て支援の拡充", "高齢者の移動支援", "防災体制の強化", "空き家対策"];
   return [...fromRecords, ...defaults].slice(0, 5);
 }
@@ -121,19 +121,23 @@ export function generateSeimuKatsudouhiReport(params: {
   total: number;
   byCategory: Record<string, number>;
   count: number;
+  /** 「議会準備・政務活動費用収支報告書」に紐づけたメモから選んだ内容。任意。 */
+  notes?: string[];
 }): string {
-  const { periodLabel, total, byCategory, count } = params;
+  const { periodLabel, total, byCategory, count, notes = [] } = params;
   const entries = Object.entries(byCategory);
   const breakdown =
     entries.length === 0
       ? "（対象期間の経費データがありません）"
       : entries.map(([k, v]) => `・${k}：${formatYen(v)}`).join("\n");
+  const noteBlock = notes.length > 0 ? `\n\n■メモからの補足\n${notes.map((n) => `・${n}`).join("\n")}` : "";
   return (
     "【政務活動費収支報告書】\n\n" +
     `対象期間：${periodLabel}\n` +
     `支出件数：${count}件\n` +
     `支出合計：${formatYen(total)}\n\n` +
-    `■費目別内訳\n${breakdown}\n\n` +
-    "■備考\n上記は記録された領収書データに基づく自動集計です。提出前に証憑（領収書原本）との突合をお願いします。"
+    `■費目別内訳\n${breakdown}` +
+    noteBlock +
+    "\n\n■備考\n上記は記録された領収書データに基づく自動集計です。提出前に証憑（領収書原本）との突合をお願いします。"
   );
 }

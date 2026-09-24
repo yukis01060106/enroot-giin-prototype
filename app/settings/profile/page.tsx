@@ -9,7 +9,7 @@ import { fileToProfilePhotoDataUrl } from "@/lib/profilePhoto";
 import { resolveMunicipality } from "@/lib/postingAiService";
 import { genders, genderLabels, parseTermYears, type Gender } from "@/types/models";
 import { BusinessCardFrame } from "@/components/profile/BusinessCardFrame";
-import { AddConnectionDialog } from "@/components/contacts/AddConnectionDialog";
+import { ConnectionExchangeSheet } from "@/components/contacts/ConnectionExchangeSheet";
 
 export default function ProfileEditPage() {
   const router = useRouter();
@@ -293,7 +293,7 @@ export default function ProfileEditPage() {
         </button>
       </div>
 
-      <AddConnectionDialog open={shareDialogOpen} onOpenChange={setShareDialogOpen} />
+      <ConnectionExchangeSheet open={shareDialogOpen} onOpenChange={setShareDialogOpen} />
     </div>
   );
 }

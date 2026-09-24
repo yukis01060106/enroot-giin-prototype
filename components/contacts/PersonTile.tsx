@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Phone, Mail } from "lucide-react";
+import { Phone, Mail, UserCheck } from "lucide-react";
+import { useMatchedConnectionForPerson } from "@/store/appStore";
 import type { PersonModel } from "@/types/models";
 
 export function PersonTile({
@@ -15,6 +16,9 @@ export function PersonTile({
   accentColor?: string;
   accentBg?: string;
 }) {
+  // メールアドレスが「つながり」の相手と一致するか（=アプリ利用者かどうか）。
+  const matchedConnection = useMatchedConnectionForPerson(person.id);
+
   return (
     <div className="mb-2 flex items-center gap-3 rounded-card bg-white p-3 shadow-card">
       <Link href={`/contacts?id=${person.id}`} className="flex min-w-0 flex-1 items-center gap-3">
@@ -35,6 +39,15 @@ export function PersonTile({
           </p>
         </span>
       </Link>
+      {matchedConnection && (
+        <span
+          title="つながり（アプリ利用者）としても登録されています"
+          className="flex shrink-0 items-center gap-1 rounded-chip bg-blue-weak px-2 py-1 text-xs font-bold text-primary-blue"
+        >
+          <UserCheck size={12} />
+          アプリ利用者
+        </span>
+      )}
       {person.phone && (
         <a
           href={`tel:${person.phone}`}

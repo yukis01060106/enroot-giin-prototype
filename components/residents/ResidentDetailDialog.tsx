@@ -21,10 +21,13 @@ export function ResidentDetailDialog({
   resident,
   onOpenChange,
   onEdit,
+  onShowOnMap,
 }: {
   resident: ResidentModel | null;
   onOpenChange: (open: boolean) => void;
   onEdit: (resident: ResidentModel) => void;
+  /** 住所をタップしたとき。地図表示へ切り替えてその場所へ寄せる（座標が無ければ位置指定モードに入る）。 */
+  onShowOnMap: (resident: ResidentModel) => void;
 }) {
   const addResidentVisit = useAppStore((s) => s.addResidentVisit);
   const [note, setNote] = useState("");
@@ -80,10 +83,13 @@ export function ResidentDetailDialog({
           </div>
 
           {resident.address && (
-            <p className="flex items-start gap-1.5 text-sm text-text-secondary">
+            <button
+              onClick={() => onShowOnMap(resident)}
+              className="flex items-start gap-1.5 text-left text-sm text-primary-blue"
+            >
               <MapPin size={14} className="mt-0.5 shrink-0" />
-              {resident.address}
-            </p>
+              <span className="underline-offset-2 hover:underline">{resident.address}</span>
+            </button>
           )}
           {resident.phone && (
             <p className="flex items-center gap-1.5 text-sm text-text-secondary">

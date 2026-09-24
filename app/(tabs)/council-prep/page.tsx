@@ -1,15 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, PenLine, FileText, ClipboardList, Headset, FolderArchive } from "lucide-react";
-
-const upcomingCategories = [
-  "委員会関連（議案審査・委員長報告 等）",
-  "議員提出文書（意見書・決議案・条例案 等）",
-  "視察・研修関連（研修報告 等）",
-  "政治資金収支報告書",
-  "議会だより・活動チラシ",
-];
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ChevronRight, PenLine, FileText, ClipboardList, Headset, FolderArchive, Archive } from "lucide-react";
 
 function LiveCard({
   icon: Icon,
@@ -41,9 +34,13 @@ function LiveCard({
 }
 
 export default function CouncilPrepPage() {
+  const router = useRouter();
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center app-header px-4 text-white">
+      <header className="flex h-14 shrink-0 items-center gap-2 app-header px-2 text-white">
+        <button onClick={() => router.push("/")} aria-label="戻る" className="rounded-full p-2">
+          <ArrowLeft size={20} />
+        </button>
         <h1 className="text-lg font-bold">議会準備</h1>
       </header>
 
@@ -92,23 +89,15 @@ export default function CouncilPrepPage() {
             href="/council-prep/templates"
             tone="bg-accent-indigo"
           />
+          <LiveCard
+            icon={Archive}
+            title="成果物管理"
+            subtitle="作成した通告書・報告書をまとめて確認"
+            href="/council-prep/deliverables"
+            tone="bg-accent-indigo"
+          />
         </div>
 
-        <div className="mt-8 flex justify-center">
-          <span className="rounded-chip bg-warning/15 px-3 py-1.5 font-bold text-warning">
-            その他の機能は近日公開
-          </span>
-        </div>
-
-        <h2 className="mb-2 mt-4 sec-title">予定している機能</h2>
-        <ul className="flex flex-col gap-1.5">
-          {upcomingCategories.map((c) => (
-            <li key={c} className="flex items-start gap-2 text-text-secondary">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-text-secondary" />
-              {c}
-            </li>
-          ))}
-        </ul>
         <div className="h-4" />
       </div>
     </div>

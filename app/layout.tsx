@@ -4,9 +4,11 @@ import { ToastHost } from "@/components/ToastHost";
 import { HydrationGate } from "@/components/HydrationGate";
 import { AuthGate } from "@/components/AuthGate";
 import { SessionExpiry } from "@/components/SessionExpiry";
+import { ResidentsAutoLock } from "@/components/ResidentsAutoLock";
 import { PrivacyNoticeDialog } from "@/components/PrivacyNoticeDialog";
 import { ScreenshotDeterrence } from "@/components/ScreenshotDeterrence";
 import { SideNav } from "@/components/SideNav";
+import { BottomNav } from "@/components/BottomNav";
 import { basePath, withBasePath } from "@/lib/basePath";
 import "./globals.css";
 
@@ -118,20 +120,32 @@ export default function RootLayout({
           */}
           <div
             data-testid="app-shell-content"
-            className="app-shell-content min-w-0 flex-1 overflow-hidden"
+            className="app-shell-content flex min-w-0 flex-1 flex-col overflow-hidden"
           >
-            <HydrationGate>
-              {/*
-                ログインしていない間はアプリ本体に入れない。静的サイトなので
-                middlewareが使えず、オンボーディング判定と同じくクライアント側で
-                振り分ける（AuthGate内のコメント参照）。
-              */}
-              <AuthGate>
-                <SessionExpiry />
-                <PrivacyNoticeDialog />
-                {children}
-              </AuthGate>
-            </HydrationGate>
+            {/*
+              ナビは画面ごとの認証状態を待たずに出す（SideNavと同じ考え方。
+              BottomNavもストアを読まずpathnameだけで判定するため、
+              HydrationGateの外に置いてもハイドレーション不一致を起こさない）。
+              以前は(tabs)レイアウト配下の5画面だけに出していたが、カレンダーや
+              つながりの詳細など他の画面からもワンタップで別機能へ移れるように、
+              認証後の全画面で常時表示する形に変えた。
+            */}
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <HydrationGate>
+                {/*
+                  ログインしていない間はアプリ本体に入れない。静的サイトなので
+                  middlewareが使えず、オンボーディング判定と同じくクライアント側で
+                  振り分ける（AuthGate内のコメント参照）。
+                */}
+                <AuthGate>
+                  <SessionExpiry />
+                  <ResidentsAutoLock />
+                  <PrivacyNoticeDialog />
+                  {children}
+                </AuthGate>
+              </HydrationGate>
+            </div>
+            <BottomNav />
           </div>
         </div>
         <ToastHost />

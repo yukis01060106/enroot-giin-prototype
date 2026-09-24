@@ -7,6 +7,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SuspenseBoundary } from "@/components/SuspenseBoundary";
 import { useDetailId } from "@/lib/useDetailId";
 import { ChatThreadView } from "@/components/chat/ChatThreadView";
+import type { CommunityChatMessageModel } from "@/types/models";
+
+function lastMessagePreview(m: CommunityChatMessageModel): string {
+  if (m.isStamp) return `${m.content}（スタンプ）`;
+  if (m.photoUrl) return "（写真）";
+  if (m.attachmentName) return `（${m.attachmentKind === "video" ? "動画" : "ファイル"}）${m.attachmentName}`;
+  return m.content;
+}
 
 function ChatRoomList() {
   const router = useRouter();
@@ -39,7 +47,9 @@ function ChatRoomList() {
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">{g.name}</p>
                   <p className="truncate text-sm text-text-secondary">
-                    {last ? `${last.isMe ? "自分" : last.authorName}：${last.content}` : "まだメッセージがありません"}
+                    {last
+                      ? `${last.isMe ? "自分" : last.authorName}：${lastMessagePreview(last)}`
+                      : "まだメッセージがありません"}
                   </p>
                 </div>
               </button>

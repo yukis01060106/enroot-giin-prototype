@@ -45,10 +45,19 @@ export function ResidentFormDialog({
   const removeResident = useAppStore((s) => s.removeResident);
 
   const [name, setName] = useState("");
+  const [nameKana, setNameKana] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [memo, setMemo] = useState("");
   const [supportLevel, setSupportLevel] = useState<ResidentSupportLevel>("neutral");
+  /*
+   * 住所からの自動位置検索（ジオコーディング）は、住所をOpenStreetMap（Nominatim）
+   * という外部サービスへ送信して初めて成立する。「外部には送信されません」という
+   * 下の注記と食い違わないよう、既定はオフにし、明示的にチェックしたときだけ送る。
+   * 毎回チェックし直す形にしているのは、この画面を開くたびに前回の同意が
+   * 引き継がれて「気づかず送信していた」ことにならないようにするため。
+   */
+  const [geocodeConsent, setGeocodeConsent] = useState(false);
   const [locating, setLocating] = useState(false);
   /*
    * 住所→座標の問い合わせは1〜3秒かかる。その間にキャンセルされても await から
@@ -65,10 +74,12 @@ export function ResidentFormDialog({
     setWasOpen(open);
     if (open) {
       setName(editingResident?.name ?? "");
+      setNameKana(editingResident?.nameKana ?? "");
       setAddress(editingResident?.address ?? initialAddress ?? "");
       setPhone(editingResident?.phone ?? "");
       setMemo(editingResident?.memo ?? "");
       setSupportLevel(editingResident?.supportLevel ?? "neutral");
+      setGeocodeConsent(false);
     }
   }
 
@@ -94,6 +105,13 @@ export function ResidentFormDialog({
     } else if (addressChanged) {
       if (!trimmedAddress) {
         // 住所を消したなら地図からも下ろす
+        located = { latitude: null, longitude: null };
+      } else if (!geocodeConsent) {
+        /*
+         * 同意が無いときは外部へ問い合わせず、座標には触らない。ただし住所を
+         * 変えたのに前の住所の座標を残すと、引っ越し前の家にピンが立ったままに
+         * なるので、そちらは落とす（「地図に置く」導線から手動で置き直せる）。
+         */
         located = { latitude: null, longitude: null };
       } else {
         setLocating(true);
@@ -123,6 +141,7 @@ export function ResidentFormDialog({
      */
     const params = {
       name: name.trim(),
+      nameKana: nameKana.trim(),
       address: trimmedAddress,
       phone: phone.trim(),
       memo: memo.trim(),
@@ -134,6 +153,7 @@ export function ResidentFormDialog({
     } else {
       addResident({
         ...params,
+        nameKana: params.nameKana || undefined,
         address: params.address || undefined,
         phone: params.phone || undefined,
         memo: params.memo || undefined,
@@ -201,6 +221,22 @@ export function ResidentFormDialog({
       </div>
 
       <div>
+        <label htmlFor="resident-name-kana" className="mb-1.5 block text-sm font-bold">
+          ふりがな
+        </label>
+        <input
+          id="resident-name-kana"
+          value={nameKana}
+          onChange={(e) => setNameKana(e.target.value)}
+          placeholder="やまもと さぶろう"
+          className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+        <p className="mt-1.5 text-[13px] leading-relaxed text-text-secondary">
+          一覧の「あいうえお順」並べ替えに使います。未入力の場合は正しい順番にならないことがあります。
+        </p>
+      </div>
+
+      <div>
         <label htmlFor="resident-address" className="mb-1.5 block text-sm font-bold">
           ご住所
         </label>
@@ -216,9 +252,20 @@ export function ResidentFormDialog({
           {/* 地図で指してきたときは座標がもう決まっている。「住所を入れると地図に出る」
               という案内はその場合ずれるので、実際に起きることに言い換える。 */}
           {editingResident || !initialLocation
-            ? "住所を入れると地図に表示します。番地まで特定できないこともあるので、そのときは地図をタップして位置を直してください。"
+            ? "地図には自動では表示されません。下のチェックを入れると住所から自動で位置を調べます。チェックしない場合は、地図をタップして手動で位置を指定できます。"
             : "地図でタップした場所に登録します。住所は自動で入れたものなので、違っていれば直してください。"}
         </p>
+        {(editingResident || !initialLocation) && (
+          <label className="mt-2 flex items-start gap-2 text-[13px] leading-relaxed">
+            <input
+              type="checkbox"
+              checked={geocodeConsent}
+              onChange={(e) => setGeocodeConsent(e.target.checked)}
+              className="mt-0.5 shrink-0"
+            />
+            住所から地図の位置を自動で調べる（住所が地図情報サービス「OpenStreetMap」へ送信されます）
+          </label>
+        )}
       </div>
 
       <div>
@@ -284,7 +331,9 @@ export function ResidentFormDialog({
 
       <p className="note-block rounded-[2px]">
         <Lock size={16} className="mt-0.5 shrink-0" />
-        <span>ここに入力した内容は端末の中だけに保存され、外部には送信されません。</span>
+        <span>
+          名前・ふりがな・電話番号・支持の見込み・メモは端末の中だけに保存され、外部には送信されません。住所は、上のチェックを入れた場合のみ地図の位置検索のためにOpenStreetMapへ送信されます。
+        </span>
       </p>
     </Dialog>
   );

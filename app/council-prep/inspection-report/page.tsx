@@ -1,13 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { WizardShell } from "@/components/gikai/WizardShell";
+import { AttachmentsField } from "@/components/gikai/AttachmentsField";
+import { TemplateReferenceBanner } from "@/components/gikai/TemplateReferenceBanner";
+import { SuspenseBoundary } from "@/components/SuspenseBoundary";
+import { useDetailId } from "@/lib/useDetailId";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { copyToClipboard } from "@/lib/clipboard";
 import * as gikai from "@/lib/gikaiDraftMockService";
 import { PrintAllowed } from "@/components/PrintAllowed";
+import type { DeliverableAttachment } from "@/types/models";
 
 const stepTitles = ["視察の概要", "現地メモの選択", "報告書プレビュー"];
 const secretaryTips = [
@@ -16,10 +21,15 @@ const secretaryTips = [
   "報告書の草案ができました。内容を確認・編集してください。",
 ];
 
-export default function InspectionReportPage() {
+function InspectionReportPageInner() {
   const router = useRouter();
-  const records = useAppStore((s) => s.records);
+  const templateId = useDetailId("templateId");
+  const template = useAppStore((s) => s.gikaiTemplates.find((t) => t.id === templateId) ?? null);
+  const allMemos = useAppStore((s) => s.memos);
   const addTodo = useAppStore((s) => s.addTodo);
+  const addDeliverable = useAppStore((s) => s.addDeliverable);
+  /** メモ作成時に「議会準備・視察報告書」に紐づけたものだけが、ここでの材料候補になる。 */
+  const records = useMemo(() => allMemos.filter((m) => m.linkTargets?.includes("gikai_inspection")), [allMemos]);
 
   const [step, setStep] = useState(0);
   const [processing, setProcessing] = useState(false);
@@ -27,6 +37,7 @@ export default function InspectionReportPage() {
   const [purpose, setPurpose] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [report, setReport] = useState("");
+  const [attachments, setAttachments] = useState<DeliverableAttachment[]>([]);
 
   const canAdvance = step === 0 ? destination.trim() !== "" && purpose.trim() !== "" : true;
 
@@ -48,9 +59,15 @@ export default function InspectionReportPage() {
   }
 
   function finish() {
+    addDeliverable({
+      type: "shisatsu_hokoku",
+      title: destination,
+      body: report,
+      attachments: attachments.length > 0 ? attachments : undefined,
+    });
     addTodo({ title: `「${destination}」視察報告書の提出`, dueDate: new Date(Date.now() + 5 * 86400000).toISOString() });
     router.push("/council-prep");
-    showToast("視察報告書の草案が完成しました。提出のToDoを追加しました。");
+    showToast("視察報告書の草案が完成しました。成果物に保存し、提出のToDoを追加しました。");
   }
 
   function toggleRecord(id: string) {
@@ -76,6 +93,7 @@ export default function InspectionReportPage() {
     >
       {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
       <PrintAllowed />
+      <TemplateReferenceBanner template={template} />
       {step === 0 && (
         <div className="flex flex-col gap-4">
           <div>
@@ -104,7 +122,9 @@ export default function InspectionReportPage() {
         <div>
           <p className="mb-2 font-bold">現地メモ（複数選択可）</p>
           {records.length === 0 ? (
-            <p className="text-text-secondary">メモがまだありません。所感なしで報告書を作成します。</p>
+            <p className="text-text-secondary">
+              「議会準備・視察報告書」に紐づけたメモがまだありません。所感なしで報告書を作成します。
+            </p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {records.map((r) => {
@@ -159,8 +179,17 @@ export default function InspectionReportPage() {
               テキストをコピー
             </button>
           </div>
+          <AttachmentsField attachments={attachments} onChange={setAttachments} />
         </div>
       )}
     </WizardShell>
+  );
+}
+
+export default function InspectionReportPage() {
+  return (
+    <SuspenseBoundary>
+      <InspectionReportPageInner />
+    </SuspenseBoundary>
   );
 }

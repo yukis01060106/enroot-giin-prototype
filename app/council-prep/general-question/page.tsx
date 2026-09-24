@@ -3,12 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WizardShell } from "@/components/gikai/WizardShell";
+import { AttachmentsField } from "@/components/gikai/AttachmentsField";
+import { TemplateReferenceBanner } from "@/components/gikai/TemplateReferenceBanner";
+import { SuspenseBoundary } from "@/components/SuspenseBoundary";
+import { useDetailId } from "@/lib/useDetailId";
 import { useAppStore } from "@/store/appStore";
 import { showToast } from "@/lib/notReady";
 import { copyToClipboard } from "@/lib/clipboard";
 import * as gikai from "@/lib/gikaiDraftMockService";
 import type { GikaiAnswerSimulation } from "@/lib/gikaiDraftMockService";
 import { PrintAllowed } from "@/components/PrintAllowed";
+import type { DeliverableAttachment } from "@/types/models";
 
 const stepTitles = ["テーマ・ゴール設定", "情報収集", "構成提案", "草案生成", "想定答弁・再質問", "通告書出力"];
 const secretaryTips = [
@@ -37,10 +42,13 @@ function BulletCard({ title, items, footnote }: { title: string; items: string[]
   );
 }
 
-export default function GeneralQuestionPage() {
+function GeneralQuestionPageInner() {
   const router = useRouter();
-  const records = useAppStore((s) => s.records);
+  const templateId = useDetailId("templateId");
+  const template = useAppStore((s) => s.gikaiTemplates.find((t) => t.id === templateId) ?? null);
+  const records = useAppStore((s) => s.memos);
   const addTodo = useAppStore((s) => s.addTodo);
+  const addDeliverable = useAppStore((s) => s.addDeliverable);
 
   const [step, setStep] = useState(0);
   const [processing, setProcessing] = useState(false);
@@ -51,6 +59,7 @@ export default function GeneralQuestionPage() {
   const [draft, setDraft] = useState("");
   const [answers, setAnswers] = useState<GikaiAnswerSimulation[]>([]);
   const [openAnswerIndex, setOpenAnswerIndex] = useState<number | null>(null);
+  const [attachments, setAttachments] = useState<DeliverableAttachment[]>([]);
 
   const canAdvance = step === 0 ? theme.trim() !== "" && goal.trim() !== "" : true;
 
@@ -70,9 +79,15 @@ export default function GeneralQuestionPage() {
   }
 
   function finish() {
+    addDeliverable({
+      type: "tsukoku_sho",
+      title: theme,
+      body: `${theme}について\n\n${draft}`,
+      attachments: attachments.length > 0 ? attachments : undefined,
+    });
     addTodo({ title: `「${theme}」の質問通告書を提出`, dueDate: new Date(Date.now() + 7 * 86400000).toISOString() });
     router.push("/council-prep");
-    showToast("一般質問の準備が完了しました。通告書提出のToDoを追加しました。");
+    showToast("一般質問の準備が完了しました。成果物に保存し、通告書提出のToDoを追加しました。");
   }
 
   const themeCandidates = gikai.suggestThemes(records);
@@ -91,6 +106,7 @@ export default function GeneralQuestionPage() {
     >
       {/* 報告書の印刷は機能そのものなので、既定の印刷ブロックを解除する */}
       <PrintAllowed />
+      <TemplateReferenceBanner template={template} />
       {step === 0 && (
         <div className="flex flex-col gap-4">
           <div>
@@ -182,11 +198,19 @@ export default function GeneralQuestionPage() {
       {step === 5 && (
         <div className="flex flex-col gap-3">
           <div className="rounded-card bg-white p-4 shadow-card">
-            <p className="font-bold">質問通告書（プレビュー）</p>
+            <p className="font-bold">質問通告書（最終確認・編集できます）</p>
             <hr className="my-3 border-line-strong" />
             <p className="font-bold">件名：{theme}について</p>
             <p className="mb-1 mt-2 font-bold">質問要旨</p>
-            <p className="whitespace-pre-wrap leading-relaxed">{draft}</p>
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={10}
+              className="no-print w-full rounded-input border border-line-strong bg-white p-3 leading-relaxed outline-none focus:ring-2 focus:ring-primary-blue"
+            />
+            {/* textareaは印刷時にレイアウトが崩れる（一部ブラウザで空欄・切れる）ため、
+                印刷時だけ現在の内容を通常のテキストとして表示する */}
+            <p className="hidden whitespace-pre-wrap leading-relaxed print:block">{draft}</p>
           </div>
           <div className="no-print flex gap-2">
             <button
@@ -207,8 +231,17 @@ export default function GeneralQuestionPage() {
               テキストをコピー
             </button>
           </div>
+          <AttachmentsField attachments={attachments} onChange={setAttachments} />
         </div>
       )}
     </WizardShell>
+  );
+}
+
+export default function GeneralQuestionPage() {
+  return (
+    <SuspenseBoundary>
+      <GeneralQuestionPageInner />
+    </SuspenseBoundary>
   );
 }

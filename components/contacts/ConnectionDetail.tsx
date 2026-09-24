@@ -2,15 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, IdCard, Mail, Unlink } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import Link from "next/link";
+import { ArrowLeft, Check, ChevronRight, IdCard, Mail, Unlink, X } from "lucide-react";
+import { useAppStore, useMatchedPersonForConnection } from "@/store/appStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { BusinessCardFrame } from "@/components/profile/BusinessCardFrame";
+import { showToast } from "@/lib/notReady";
 
 export function ConnectionDetail({ connectionId }: { connectionId: string }) {
   const router = useRouter();
   const connection = useAppStore((s) => s.connections.find((c) => c.id === connectionId));
+  const matchedPerson = useMatchedPersonForConnection(connectionId);
   const removeConnection = useAppStore((s) => s.removeConnection);
+  const respondToConnection = useAppStore((s) => s.respondToConnection);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   if (!connection) {
@@ -66,13 +70,55 @@ export function ConnectionDetail({ connectionId }: { connectionId: string }) {
           </a>
         </div>
 
-        <button
-          onClick={() => setConfirmingRemove(true)}
-          className="mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-error font-bold text-error"
-        >
-          <Unlink size={18} />
-          つながりを解除
-        </button>
+        {matchedPerson && (
+          <Link
+            href={`/contacts?id=${matchedPerson.id}`}
+            className="mt-3 flex items-center gap-2 rounded-card bg-blue-weak p-3 text-primary-blue shadow-card"
+          >
+            <IdCard size={18} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-sm font-semibold">元の名刺を見る</span>
+            <ChevronRight size={18} className="shrink-0" />
+          </Link>
+        )}
+
+        {connection.status === "pending" ? (
+          <div className="mt-4 rounded-card border border-warning/30 bg-warning/10 p-3">
+            <p className="text-sm leading-relaxed">
+              交換リクエストが保留中です。本来は相手が操作する画面ですが、モックのため相手が実在しません。動作確認用に、ここで相手の代わりに承諾・辞退を選べます。
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => {
+                  respondToConnection(connection.id, false);
+                  router.push("/contacts");
+                  showToast(`${connection.name}さんとの交換を辞退しました`);
+                }}
+                className="flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input border border-line-strong bg-white font-bold text-text-secondary"
+              >
+                <X size={18} />
+                辞退する
+              </button>
+              <button
+                onClick={() => {
+                  respondToConnection(connection.id, true);
+                  showToast(`${connection.name}さんとつながりました`);
+                }}
+                className="flex h-tap-target flex-1 items-center justify-center gap-1.5 rounded-input border border-blue-dark bg-primary-blue font-bold text-white"
+              >
+                <Check size={18} />
+                承諾する
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmingRemove(true)}
+            className="mt-6 flex h-tap-target w-full items-center justify-center gap-2 rounded-input border border-error font-bold text-error"
+          >
+            <Unlink size={18} />
+            つながりを解除
+          </button>
+        )}
       </div>
 
       <Dialog

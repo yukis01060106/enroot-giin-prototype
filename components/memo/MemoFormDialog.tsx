@@ -1,13 +1,28 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
 import { toYmd } from "@/lib/formatDate";
-import type { MemoModel } from "@/types/models";
+import { useMemoLinkTargetsToggle } from "@/lib/useMemoLinkTargetsToggle";
+import { PersonPicker } from "@/components/contacts/PersonPicker";
+import {
+  consultationStatusLabels,
+  memoLinkTopLevelGroups,
+  gikaiMemoLinkTargets,
+  memoLinkTargetLabels,
+  type MemoModel,
+} from "@/types/models";
 
 /**
- * メモの追加・編集ダイアログ。メモ一覧（/memo）とカレンダーの両方が同じものを使う。
+ * メモの追加・編集ダイアログ。メモ一覧（/memo、既存メモをタップした場合）と
+ * カレンダー（選んだ日の「メモを書く」から新規作成する場合）の両方が使う。
+ *
+ * /memoの「メモを残す」から新規に作る場合は、文字で書く・音声・写真いずれも
+ * /memo/capture の分類確認ウィザードを通るため、ここは新規作成の入口にならない。
+ * このダイアログはカレンダーからのクイック作成と、既存メモの編集（紐づけ先の
+ * 変更も含む）のためのもの。紐づけ先は複数選択できる。
  *
  * 入力欄はToDoの「内容」と同じ6.5行にしてある。どちらも「その場で書き留めて
  * あとから読み返す文章」で、片方だけ狭いと同じ長さのメモが画面によって
@@ -31,6 +46,8 @@ export function MemoFormDialog({
   const [content, setContent] = useState("");
   const [date, setDate] = useState(() => defaultDate ?? toYmd(new Date()));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const { linkTargets, setLinkTargets, gikaiActive, toggleTopLevel, toggleGikaiSub } = useMemoLinkTargetsToggle();
+  const [consultPersonId, setConsultPersonId] = useState<string | null>(null);
 
   const isEditing = !!editingMemo;
 
@@ -45,14 +62,35 @@ export function MemoFormDialog({
       setContent(editingMemo?.content ?? "");
       setDate(editingMemo?.date ?? defaultDate ?? toYmd(new Date()));
       setConfirmingDelete(false);
+      setLinkTargets(
+        editingMemo?.linkTargets && editingMemo.linkTargets.length > 0
+          ? new Set(editingMemo.linkTargets)
+          : new Set(["memo"])
+      );
+      setConsultPersonId(editingMemo?.relatedPersonId ?? null);
     }
   }
 
   function save() {
     const body = content.trim();
     if (!body) return;
-    if (editingMemo) updateMemo(editingMemo.id, { content: body, date });
-    else addMemo({ content: body, date });
+    // 「メモ」だけ、または空の場合の正規化はstore側（normalizeMemoLinkTargets）に任せる。
+    const targets = [...linkTargets];
+    if (editingMemo) {
+      updateMemo(editingMemo.id, {
+        content: body,
+        date,
+        linkTargets: targets,
+        relatedPersonId: linkTargets.has("consultation") ? consultPersonId : null,
+      });
+    } else {
+      addMemo({
+        content: body,
+        date,
+        linkTargets: targets,
+        relatedPersonId: linkTargets.has("consultation") && consultPersonId ? consultPersonId : undefined,
+      });
+    }
     onOpenChange(false);
   }
 
@@ -116,6 +154,65 @@ export function MemoFormDialog({
         />
       </label>
       <p className="text-xs text-text-secondary">この日付のカレンダーにも表示されます</p>
+
+      {editingMemo?.photoUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={editingMemo.photoUrl} alt="" className="h-32 w-full rounded-input object-cover" />
+      )}
+
+      <div>
+        <p className="mb-1.5 text-sm font-semibold text-text-secondary">どこに紐づけますか？（複数選択できます）</p>
+        <div className="grid grid-cols-3 gap-2">
+          {memoLinkTopLevelGroups.map((t) => {
+            const isSelected = t.key === "gikai" ? gikaiActive : linkTargets.has(t.key);
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => toggleTopLevel(t.key)}
+                className={`rounded-input border-2 px-2 py-2.5 text-center text-xs font-bold ${
+                  isSelected
+                    ? "border-primary-blue bg-primary-blue text-white"
+                    : "border-line-strong bg-white text-text-primary"
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {gikaiActive && (
+        <div className="flex flex-wrap gap-2">
+          {gikaiMemoLinkTargets.map((t) => {
+            const isSelected = linkTargets.has(t);
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => toggleGikaiSub(t)}
+                className={`rounded-chip border px-2.5 py-1.5 text-xs font-semibold ${
+                  isSelected ? "border-primary-blue bg-blue-weak text-primary-blue" : "border-line-strong text-text-secondary"
+                }`}
+              >
+                {memoLinkTargetLabels[t].replace("議会準備・", "")}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {linkTargets.has("consultation") && (
+        <>
+          <PersonPicker selectedId={consultPersonId} onSelect={setConsultPersonId} />
+          {isEditing && (
+            <Link href="/council-prep/consultations" className="text-sm font-semibold text-primary-blue">
+              対応状況：{consultationStatusLabels[editingMemo?.consultationStatus ?? "none"]}（住民相談を管理で変更）
+            </Link>
+          )}
+        </>
+      )}
     </Dialog>
   );
 }

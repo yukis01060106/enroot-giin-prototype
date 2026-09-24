@@ -28,6 +28,8 @@ const mockChatTranscripts = [
   "田中さんに連絡するのを忘れないようにしたい",
   "一般質問の準備について相談したい",
 ];
+/** 入力欄が自動で伸びる最大の高さ（目安5行分）。これを超えたら入力欄内でスクロールする。 */
+const TEXTAREA_MAX_HEIGHT = 120;
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -52,6 +54,7 @@ export default function SecretaryPage() {
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceTranscribing, setVoiceTranscribing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { isSpeaking, viseme, speak } = useSpeakingCharacter();
   const completeTodo = useAppStore((s) => s.completeTodo);
   const logContact = useAppStore((s) => s.logContact);
@@ -65,6 +68,18 @@ export default function SecretaryPage() {
   const persons = useAppStore((s) => s.persons);
   const isCheckinLive = (id: string) => todos.some((t) => t.id === id && !t.isCompleted);
   const isReminderLive = (id: string) => persons.some((p) => p.id === id);
+
+  /*
+   * 入力欄の自動リサイズ。textareaはheightをCSSだけで内容量に追従させられないため、
+   * 一度autoに戻してscrollHeightを測ってから反映する。textが変わるたびに走るので、
+   * 送信後のsetInput("")でも高さが戻る。
+   */
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, TEXTAREA_MAX_HEIGHT)}px`;
+  }, [input]);
 
   useEffect(() => {
     /*
@@ -417,7 +432,7 @@ export default function SecretaryPage() {
       )}
 
       <form
-        className="flex items-center gap-2 border-t border-line-strong px-4 py-3"
+        className="flex items-end gap-2 border-t border-line-strong px-4 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           sendUser(input);
@@ -439,14 +454,16 @@ export default function SecretaryPage() {
             <Mic size={22} className="relative" />
           )}
         </button>
-        <input
+        <textarea
+          ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={voiceRecording || voiceTranscribing}
+          rows={1}
           placeholder={
             voiceRecording ? "話してください…（もう一度マイクをタップで終了）" : voiceTranscribing ? "文字に変換しています…" : "メッセージを入力"
           }
-          className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-4 text-base outline-none focus:ring-2 focus:ring-primary-blue disabled:opacity-60"
+          className="min-h-tap-target max-h-[120px] flex-1 resize-none overflow-y-auto rounded-input border border-line-strong bg-white px-4 py-2.5 text-base leading-tight outline-none focus:ring-2 focus:ring-primary-blue disabled:opacity-60"
         />
         <button
           type="submit"

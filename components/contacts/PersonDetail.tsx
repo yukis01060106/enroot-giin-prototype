@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Phone, Mail, Pencil, PhoneCall, Plus, Unlink } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import { ArrowLeft, ChevronRight, Phone, Mail, Pencil, PhoneCall, Plus, Unlink, UserCheck } from "lucide-react";
+import Link from "next/link";
+import { useAppStore, useMatchedConnectionForPerson } from "@/store/appStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { PersonFormDialog } from "@/components/contacts/PersonFormDialog";
 import { showToast } from "@/lib/notReady";
@@ -12,17 +13,18 @@ import { formatYMD } from "@/lib/formatDate";
 export function PersonDetail({ personId }: { personId: string }) {
   const router = useRouter();
   const person = useAppStore((s) => s.persons.find((p) => p.id === personId));
+  const matchedConnection = useMatchedConnectionForPerson(personId);
   const presetTags = useAppStore((s) => s.presetPersonTags);
   // .filter()を直接セレクタで呼ぶと毎回新しい配列参照が返り無限レンダーになる
   // （Phase 0で踏んだのと同じ罠）ため、生の配列を選んでuseMemoでフィルタする。
-  const allRecords = useAppStore((s) => s.records);
+  const allMemos = useAppStore((s) => s.memos);
   const records = useMemo(
-    () => allRecords.filter((r) => r.relatedPersonId === personId),
-    [allRecords, personId]
+    () => allMemos.filter((m) => m.relatedPersonId === personId),
+    [allMemos, personId]
   );
   const updatePersonTags = useAppStore((s) => s.updatePersonTags);
-  const addRecord = useAppStore((s) => s.addRecord);
-  const setRecordRelatedPerson = useAppStore((s) => s.setRecordRelatedPerson);
+  const addMemo = useAppStore((s) => s.addMemo);
+  const setMemoRelatedPerson = useAppStore((s) => s.setMemoRelatedPerson);
   const logContact = useAppStore((s) => s.logContact);
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
   const [draftTags, setDraftTags] = useState<string[]>([]);
@@ -101,6 +103,19 @@ export function PersonDetail({ personId }: { personId: string }) {
             </div>
           )}
         </div>
+
+        {matchedConnection && (
+          <Link
+            href={`/contacts?connectionId=${matchedConnection.id}`}
+            className="mt-3 flex items-center gap-2 rounded-card bg-blue-weak p-3 text-primary-blue shadow-card"
+          >
+            <UserCheck size={18} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-sm font-semibold">
+              「つながり」にアプリ利用者として登録されています
+            </span>
+            <ChevronRight size={18} className="shrink-0" />
+          </Link>
+        )}
 
         <div className="mb-2 mt-5 flex items-center justify-between">
           <h2 className="sec-title">タグ</h2>
@@ -194,7 +209,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                     </button>
                     <button
                       onClick={() => {
-                        setRecordRelatedPerson(r.id, null);
+                        setMemoRelatedPerson(r.id, null);
                         setUnlinkingId(null);
                         showToast("紐付けを外しました");
                       }}
@@ -267,7 +282,7 @@ export function PersonDetail({ personId }: { personId: string }) {
               onClick={() => {
                 const content = consultText.trim();
                 if (!content) return;
-                addRecord({ content, categories: ["consultation"], relatedPersonId: person.id });
+                addMemo({ content, linkTargets: ["consultation"], relatedPersonId: person.id });
                 setConsultDialogOpen(false);
                 setConsultText("");
                 showToast("相談を記録しました");

@@ -1,7 +1,7 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAppStore, daysSinceLastContact } from "@/store/appStore";
 import { classify } from "@/lib/aiClassificationService";
-import { fullNameWithHonorific, recordCategoryLabels } from "@/types/models";
+import { fullNameWithHonorific, memoLinkTargetLabels } from "@/types/models";
 import type { ChatMessageModel, PersonModel, TodoModel } from "@/types/models";
 
 /** Flutter版 secretary_mock_service.dart の1:1移植。 */
@@ -124,15 +124,15 @@ export interface FreeformResult {
  * Claude APIが使えない場合のフォールバック。以前は「内容はメモに整理して
  * おきますね」と返しながら実際には何も保存しておらず、口先だけの返信に
  * なっていた（実際には何も起きないのに何かしたように見せる、この
- * セッションで繰り返し避けてきた種類の不誠実さ）。record画面・オンボー
- * ディングと同じclassify()＋addRecordで実際にメモとして保存し、
+ * セッションで繰り返し避けてきた種類の不誠実さ）。音声・写真の記録と
+ * 同じclassify()＋addMemoで実際にメモとして保存し、
  * 分類結果を伴った返信にすることで、返信の内容と実際の挙動を一致させる。
  */
 function saveAsFallbackRecord(content: string): string {
   const state = useAppStore.getState();
   const result = classify(content);
-  state.addRecord({ content, categories: result.categories, aiConfidence: result.confidence });
-  const label = recordCategoryLabels[result.categories[0]];
+  state.addMemo({ content, linkTargets: result.linkTargets, aiConfidence: result.confidence });
+  const label = result.linkTargets.map((t) => memoLinkTargetLabels[t]).join(" / ");
   return `承知しました。「${label}」の記録として保存しておきますね。詳しく話していただければ、続きも整理します。`;
 }
 

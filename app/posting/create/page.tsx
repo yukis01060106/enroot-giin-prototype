@@ -6,7 +6,7 @@ import { FileText, Sparkles, Share2, MessageCircle } from "lucide-react";
 import { WizardShell } from "@/components/gikai/WizardShell";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useAppStore } from "@/store/appStore";
-import { recordCategoryLabels } from "@/types/models";
+import { memoLinkTargetShortLabels } from "@/types/models";
 import { generateDraftFromDialogue, generateDraftFromMemo, type PlatformDrafts } from "@/lib/postingAiService";
 import { formatMD } from "@/lib/formatDate";
 
@@ -19,7 +19,7 @@ type Mode = "memo" | "dialogue";
  */
 export default function PostingCreatePage() {
   const router = useRouter();
-  const records = useAppStore((s) => s.records);
+  const records = useAppStore((s) => s.memos);
   const addPostDraft = useAppStore((s) => s.addPostDraft);
 
   const sortedRecords = useMemo(
@@ -34,6 +34,8 @@ export default function PostingCreatePage() {
   const [detail, setDetail] = useState("");
   const [processing, setProcessing] = useState(false);
   const [generated, setGenerated] = useState<PlatformDrafts | null>(null);
+  const [facebookText, setFacebookText] = useState("");
+  const [lineText, setLineText] = useState("");
   const [sourceSummary, setSourceSummary] = useState<string | undefined>(undefined);
 
   const stepTitles =
@@ -46,11 +48,15 @@ export default function PostingCreatePage() {
     mode === "memo"
       ? "投稿のもとにするメモを選んでください。"
       : "今日の出来事を教えてください。私が投稿文の形に整えますね。",
-    "Facebook向けとLINE公式向け、それぞれの雰囲気に合わせて2種類作ってみました。内容を確認して、次の画面でご自身の言葉に調整してくださいね。",
+    "Facebook向けとLINE公式向け、それぞれの雰囲気に合わせて2種類作ってみました。内容を確認して、この画面で直接ご自身の言葉に調整してくださいね。",
   ];
 
   const canAdvance =
-    step === 0 ? mode !== null : step === 1 ? (mode === "memo" ? !!selectedRecordId : topic.trim() !== "") : true;
+    step === 0
+      ? mode !== null
+      : step === 1
+        ? (mode === "memo" ? !!selectedRecordId : topic.trim() !== "")
+        : facebookText.trim() !== "";
 
   function handleBack() {
     if (step === 2) setStep(1);
@@ -68,21 +74,25 @@ export default function PostingCreatePage() {
     if (step === 1) {
       setProcessing(true);
       setTimeout(() => {
+        let drafts: PlatformDrafts;
         if (mode === "memo") {
           const record = sortedRecords.find((r) => r.id === selectedRecordId);
-          setGenerated(generateDraftFromMemo(record?.content ?? ""));
+          drafts = generateDraftFromMemo(record?.content ?? "");
           setSourceSummary(record?.content.slice(0, 30));
         } else {
-          setGenerated(generateDraftFromDialogue(topic, detail));
+          drafts = generateDraftFromDialogue(topic, detail);
           setSourceSummary(topic.trim());
         }
+        setGenerated(drafts);
+        setFacebookText(drafts.facebook);
+        setLineText(drafts.line);
         setProcessing(false);
         setStep(2);
       }, 1200);
       return;
     }
     if (!generated) return;
-    const draft = addPostDraft({ content: generated.facebook, lineContent: generated.line, sourceSummary });
+    const draft = addPostDraft({ content: facebookText, lineContent: lineText, sourceSummary });
     router.push(`/posting/edit?draftId=${draft.id}`);
   }
 
@@ -147,7 +157,8 @@ export default function PostingCreatePage() {
               >
                 <p className="line-clamp-3">{r.content}</p>
                 <p className="mt-1 text-xs text-text-secondary">
-                  {r.categories[0] ? recordCategoryLabels[r.categories[0]] : ""} ・ {formatMD(new Date(r.createdAt))}
+                  {r.linkTargets?.length ? r.linkTargets.map((t) => memoLinkTargetShortLabels[t]).join(" / ") : ""}{" "}
+                  ・ {formatMD(new Date(r.createdAt))}
                 </p>
               </button>
             ))}
@@ -182,19 +193,30 @@ export default function PostingCreatePage() {
 
       {step === 2 && generated && (
         <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-secondary">内容を確認し、ご自身の言葉に自由に調整してください。</p>
           <div className="rounded-card bg-white shadow-card">
             <div className="flex items-center gap-2 rounded-t-card bg-primary-blue/10 px-3 py-2 font-bold text-primary-blue">
               <Share2 size={16} />
               Facebook向け
             </div>
-            <p className="whitespace-pre-wrap p-4">{generated.facebook}</p>
+            <textarea
+              value={facebookText}
+              onChange={(e) => setFacebookText(e.target.value)}
+              rows={6}
+              className="w-full whitespace-pre-wrap p-4 outline-none"
+            />
           </div>
           <div className="rounded-card bg-white shadow-card">
             <div className="flex items-center gap-2 rounded-t-card bg-blue-weak px-3 py-2 font-bold text-primary-blue">
               <MessageCircle size={16} />
               LINE公式向け
             </div>
-            <p className="whitespace-pre-wrap p-4">{generated.line}</p>
+            <textarea
+              value={lineText}
+              onChange={(e) => setLineText(e.target.value)}
+              rows={6}
+              className="w-full whitespace-pre-wrap p-4 outline-none"
+            />
           </div>
         </div>
       )}

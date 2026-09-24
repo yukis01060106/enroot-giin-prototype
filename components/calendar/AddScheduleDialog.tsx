@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Clock, Link2 } from "lucide-react";
+import { Clock, Link2, Star, Video, X } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { useAppStore } from "@/store/appStore";
 import { googleCalendarService } from "@/lib/googleCalendarService";
+import { showToast } from "@/lib/notReady";
 import type { ScheduleModel, ScheduleSpecialType } from "@/types/models";
+
+type MeetingProvider = "google_meet";
 
 const durationPresets = [
   { label: "30分", minutes: 30 },
@@ -70,9 +73,14 @@ export function AddScheduleDialog({
   const addSchedule = useAppStore((s) => s.addSchedule);
   const updateSchedule = useAppStore((s) => s.updateSchedule);
   const removeSchedule = useAppStore((s) => s.removeSchedule);
+  const schedulePresets = useAppStore((s) => s.schedulePresets);
+  const addSchedulePreset = useAppStore((s) => s.addSchedulePreset);
+  const removeSchedulePreset = useAppStore((s) => s.removeSchedulePreset);
+  const generateMeetingUrl = useAppStore((s) => s.generateMeetingUrl);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [location, setLocation] = useState("");
+  const [meetingProvider, setMeetingProvider] = useState<MeetingProvider>("google_meet");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [startTime, setStartTime] = useState(roundedNow);
   const [endTime, setEndTime] = useState(() => fromMinutes(toMinutes(roundedNow()) + 60));
@@ -90,7 +98,9 @@ export function AddScheduleDialog({
 
   function reset() {
     setTitle("");
+    setContent("");
     setLocation("");
+    setMeetingProvider("google_meet");
     setMeetingUrl("");
     const s = initialStartTime ?? roundedNow();
     setStartTime(s);
@@ -110,7 +120,9 @@ export function AddScheduleDialog({
       setConfirmingDelete(false);
       if (editingSchedule) {
         setTitle(editingSchedule.title);
+        setContent(editingSchedule.content ?? "");
         setLocation(editingSchedule.location ?? "");
+        setMeetingProvider(editingSchedule.meetingProvider ?? "google_meet");
         setMeetingUrl(editingSchedule.meetingUrl ?? "");
         setStartTime(toTimeValue(editingSchedule.startAt));
         setEndTime(
@@ -148,6 +160,27 @@ export function AddScheduleDialog({
     ).toISOString();
   }
 
+  function applyPreset(presetId: string) {
+    const preset = schedulePresets.find((p) => p.id === presetId);
+    if (!preset) return;
+    setTitle(preset.title);
+    setLocation(preset.location ?? "");
+    setScheduleType(preset.scheduleType ?? null);
+    const s = startTime;
+    setEndTime(fromMinutes(toMinutes(s) + preset.durationMinutes));
+  }
+
+  function saveAsPreset() {
+    if (!title.trim()) return;
+    addSchedulePreset({
+      title: title.trim(),
+      location: location.trim() || undefined,
+      durationMinutes: toMinutes(endTime) - toMinutes(startTime),
+      scheduleType: scheduleType ?? undefined,
+    });
+    showToast("プリセットに保存しました");
+  }
+
   function handleDelete() {
     if (!editingSchedule) return;
     removeSchedule(editingSchedule.id);
@@ -163,10 +196,12 @@ export function AddScheduleDialog({
     if (editingSchedule) {
       updateSchedule(editingSchedule.id, {
         title: title.trim(),
+        content: content.trim(),
         location: location.trim(),
         startAt,
         endAt,
         scheduleType,
+        meetingProvider: meetingUrl.trim() ? meetingProvider : null,
         meetingUrl: meetingUrl.trim() || null,
       });
       reset();
@@ -178,10 +213,12 @@ export function AddScheduleDialog({
     // 組み直していたが、addSchedule が実体を返すので二重に作る必要がない。
     const created = addSchedule({
       title: title.trim(),
+      content: content.trim() || undefined,
       location: location.trim() || undefined,
       startAt,
       endAt,
       scheduleType: scheduleType ?? undefined,
+      meetingProvider: meetingUrl.trim() ? meetingProvider : undefined,
       meetingUrl: meetingUrl.trim() || undefined,
     });
     if (googleCalendarService.isConnected()) {
@@ -231,13 +268,56 @@ export function AddScheduleDialog({
         </>
       }
     >
-      <input
-        autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="予定名"
-        className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
-      />
+      {/*
+       * プリセットは新規追加のときだけ出す。編集中に別のプリセットを押すと
+       * 「直そうとしていた予定」の内容がまるごと入れ替わってしまうため。
+       */}
+      {!isEditing && schedulePresets.length > 0 && (
+        <div>
+          <span className="mb-1.5 block text-xs text-text-secondary">よく使う予定</span>
+          <div className="flex flex-wrap gap-2">
+            {schedulePresets.map((preset) => (
+              <span
+                key={preset.id}
+                className="flex items-center gap-1 rounded-chip border border-line-strong bg-white py-1.5 pl-3 pr-1.5 text-sm font-semibold text-text-primary"
+              >
+                <button type="button" onClick={() => applyPreset(preset.id)}>
+                  {preset.title}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeSchedulePreset(preset.id)}
+                  aria-label={`${preset.title}を削除`}
+                  className="rounded-full p-0.5 text-text-secondary"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2">
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="予定名"
+          className="h-tap-target flex-1 rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
+        />
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={saveAsPreset}
+            disabled={!title.trim()}
+            aria-label="この内容をプリセットに保存"
+            className="flex h-tap-target w-tap-target shrink-0 items-center justify-center rounded-input border border-line-strong text-text-secondary disabled:opacity-40"
+          >
+            <Star size={18} />
+          </button>
+        )}
+      </div>
 
       <div>
         <span className="mb-1.5 block text-xs text-text-secondary">予定の種類</span>
@@ -294,15 +374,38 @@ export function AddScheduleDialog({
         className="h-tap-target rounded-input border border-line-strong bg-white px-3 outline-none focus:ring-2 focus:ring-primary-blue"
       />
 
-      <div className="flex h-tap-target items-center gap-1.5 rounded-input border border-line-strong bg-white px-2.5">
-        <Link2 size={16} className="shrink-0 text-primary-blue" />
-        <input
-          type="url"
-          value={meetingUrl}
-          onChange={(e) => setMeetingUrl(e.target.value)}
-          placeholder="会議URL（任意）"
-          className="w-full bg-transparent text-sm outline-none"
-        />
+      <div>
+        <div className="flex h-tap-target items-center gap-1.5 rounded-input border border-line-strong bg-white px-2.5">
+          <Link2 size={16} className="shrink-0 text-primary-blue" />
+          <input
+            type="url"
+            value={meetingUrl}
+            onChange={(e) => setMeetingUrl(e.target.value)}
+            placeholder="会議URL（任意）"
+            className="w-full bg-transparent text-sm outline-none"
+          />
+        </div>
+        {/*
+          貼り付けだけでなく、その場でGoogle Meet風のURLを発行できるようにする
+          （以前は専用の「オンライン会議」画面でしかURL発行できなかった）。
+          会議ツールはGoogle Meetのみ対応（他ツールを使う場合はURL欄への貼り付けで対応）。
+        */}
+        <div className="mt-1.5 flex items-center gap-2">
+          <span className="rounded-chip border border-primary-blue bg-blue-weak px-2.5 py-1 text-xs font-semibold text-primary-blue">
+            Google Meet
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setMeetingProvider("google_meet");
+              setMeetingUrl(generateMeetingUrl());
+            }}
+            className="ml-auto flex items-center gap-1 text-sm font-semibold text-primary-blue"
+          >
+            <Video size={14} />
+            URLを発行
+          </button>
+        </div>
       </div>
 
       <div className="flex items-end gap-2">

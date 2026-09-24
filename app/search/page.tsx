@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, Search as SearchIcon, SearchX, User, FileText, CalendarClock, SquareCheck } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { recordCategoryLabels } from "@/types/models";
+import { memoLinkTargetShortLabels } from "@/types/models";
 
 function ResultTile({
   icon: Icon,
@@ -36,7 +36,7 @@ function ResultTile({
 export default function SearchPage() {
   const router = useRouter();
   const persons = useAppStore((s) => s.persons);
-  const records = useAppStore((s) => s.records);
+  const memos = useAppStore((s) => s.memos);
   const schedules = useAppStore((s) => s.schedules);
   const todos = useAppStore((s) => s.todos);
   const [query, setQuery] = useState("");
@@ -47,14 +47,14 @@ export default function SearchPage() {
     const match = (text: string) => text.toLowerCase().includes(q);
     return {
       persons: persons.filter((p) => match(p.name) || match(p.organization ?? "")),
-      records: records.filter((r) => match(r.content)),
+      memos: memos.filter((m) => match(m.content)),
       schedules: schedules.filter((s) => match(s.title)),
       todos: todos.filter((t) => match(t.title)),
     };
-  }, [query, persons, records, schedules, todos]);
+  }, [query, persons, memos, schedules, todos]);
 
   const hasAnyResult =
-    results && (results.persons.length || results.records.length || results.schedules.length || results.todos.length);
+    results && (results.persons.length || results.memos.length || results.schedules.length || results.todos.length);
 
   return (
     <div className="flex h-full flex-col">
@@ -66,14 +66,14 @@ export default function SearchPage() {
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="記録・人・予定を検索"
+          placeholder="メモ・人・予定を検索"
           className="h-10 flex-1 rounded-input bg-white/20 px-3 text-white placeholder-white/70 outline-none"
         />
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">
         {!query ? (
-          <EmptyState icon={SearchIcon} message="キーワードを入力すると、記録・人・予定・やることを横断して検索します" />
+          <EmptyState icon={SearchIcon} message="キーワードを入力すると、メモ・人・予定・やることを横断して検索します" />
         ) : !hasAnyResult ? (
           <EmptyState icon={SearchX} message="該当する結果が見つかりません" />
         ) : (
@@ -92,15 +92,16 @@ export default function SearchPage() {
                 ))}
               </>
             )}
-            {results!.records.length > 0 && (
+            {results!.memos.length > 0 && (
               <>
-                <h2 className="py-2 sec-title">記録（{results!.records.length}件）</h2>
-                {results!.records.map((r) => (
+                <h2 className="py-2 sec-title">メモ（{results!.memos.length}件）</h2>
+                {results!.memos.map((m) => (
                   <ResultTile
-                    key={r.id}
+                    key={m.id}
                     icon={FileText}
-                    title={r.content}
-                    subtitle={r.categories.map((c) => recordCategoryLabels[c]).join(" / ")}
+                    title={m.content}
+                    subtitle={m.linkTargets?.map((t) => memoLinkTargetShortLabels[t]).join(" / ")}
+                    onClick={() => router.push(`/memo?id=${m.id}`)}
                   />
                 ))}
               </>

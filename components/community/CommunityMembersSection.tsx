@@ -175,7 +175,8 @@ function InviteMemberDialog({
   onOpenChange: (open: boolean) => void;
   onAdd: (groupId: string, name: string, role: CommunityRole) => void;
 }) {
-  const connections = useAppStore((s) => s.connections);
+  const allConnections = useAppStore((s) => s.connections);
+  const connections = allConnections.filter((c) => c.status === "accepted");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [role, setRole] = useState<CommunityRole>("member");
 

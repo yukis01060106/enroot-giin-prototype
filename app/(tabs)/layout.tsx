@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { BottomNav } from "@/components/BottomNav";
 import { useAppStore } from "@/store/appStore";
 
 /**
@@ -12,6 +11,9 @@ import { useAppStore } from "@/store/appStore";
  * output:'export'はmiddlewareが使えないため、ここでしか判定できない。
  * ハイドレーション完了の待ち合わせはルートレイアウトのHydrationGateが
  * 一括で担うため、ここでは常に完了済みの前提でよい。
+ *
+ * BottomNav（下部ナビ）はルートレイアウトへ移し、認証後の全画面で
+ * 常時表示するようにしたため、ここでは持たない。
  */
 export default function TabsLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -37,10 +39,5 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
     }
   }, [pathname, onboardingComplete, markHomeOpened]);
 
-  return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="min-h-0 flex-1">{children}</div>
-      <BottomNav />
-    </div>
-  );
+  return <>{children}</>;
 }

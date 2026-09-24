@@ -43,6 +43,13 @@ export interface PersonModel {
  * 手入力・撮影・声で追加する PersonModel（その他の名刺タブ）とは別に持つ
  * （相手も本アプリのプロフィールを持つ前提のため、フィールドの形が違う）。
  */
+/**
+ * "pending"は交換リクエスト送信直後の状態。実際の相手はモックには存在しないため、
+ * 相手が承諾・辞退する操作を、この端末上で自分が代わりに行う形にしている
+ * （ConnectionDetail参照）。承諾すると"accepted"になりつながり一覧に並ぶ。
+ */
+export type ConnectionStatus = "pending" | "accepted";
+
 export interface ConnectionModel {
   id: string;
   userId: string;
@@ -50,7 +57,11 @@ export interface ConnectionModel {
   councilName?: string;
   email: string;
   avatarPhotoUrl?: string;
-  connectedAt: string;
+  status: ConnectionStatus;
+  /** リクエストを送った日時。 */
+  requestedAt: string;
+  /** 承諾された日時。pending中はundefined。 */
+  connectedAt?: string;
 }
 
 /** 投票日・公示日としてカレンダーに登録された予定は、公職選挙法対応のため
@@ -61,11 +72,25 @@ export interface ScheduleModel {
   id: string;
   userId: string;
   title: string;
+  content?: string;
   location?: string;
   startAt: string;
   endAt?: string;
-  meetingProvider?: "google_meet" | "zoom";
+  meetingProvider?: "google_meet";
   meetingUrl?: string;
+  scheduleType?: ScheduleSpecialType;
+}
+
+/**
+ * カレンダーの予定プリセット。定例会・委員会のように毎回似た内容で予定を
+ * 入れる場合に、タイトル・場所・所要時間・予定の種類をまとめて呼び出せる。
+ */
+export interface SchedulePresetModel {
+  id: string;
+  userId: string;
+  title: string;
+  location?: string;
+  durationMinutes: number;
   scheduleType?: ScheduleSpecialType;
 }
 
@@ -86,15 +111,121 @@ export interface TodoModel {
   /** 完了にした日時（完了済み一覧の月別グルーピングに使う）。未完了はundefined。 */
   completedAt?: string;
   priority: TodoPriority;
+  /**
+   * このToDoだけの「何日前に通知するか」の上書き。未設定なら
+   * profile.todoDueNotifyDays（設定画面の既定値）に従う。
+   */
+  notifyDaysBefore?: number;
+  /**
+   * notifyDaysBeforeが0（当日）の場合の「何分前に通知するか」の上書き。
+   * 未設定ならprofile.todoDueNotifyMinutesOnDay（設定画面の既定値）に従う。
+   * notifyDaysBeforeが0以外（または未設定で既定値が0以外）のときは使わない。
+   */
+  notifyMinutesBefore?: number;
+}
+
+export type ConsultationStatus = "none" | "in_progress" | "waiting" | "done";
+export const consultationStatusLabels: Record<ConsultationStatus, string> = {
+  none: "未対応",
+  in_progress: "対応中",
+  waiting: "保留",
+  done: "完了",
+};
+/**
+ * メモをどこに紐づけるか。文字で書く・音声で記録・写真で記録、
+ * どの入力方法で作っても同じ選択肢から選ぶ（複数選択可）。
+ *
+ * 議会準備（gikai_question/gikai_inspection/gikai_expense）を選んでも、
+ * その場でウィザードは起動しない。各ウィザードの「メモから選ぶ」ステップで
+ * 拾える「材料」として保存されるだけ（実際に文書を作るかは議員が別途判断する）。
+ */
+export type MemoLinkTarget =
+  | "memo"
+  | "calendar"
+  | "todo"
+  | "gikai_question"
+  | "gikai_inspection"
+  | "gikai_expense"
+  | "consultation";
+
+export const memoLinkTargetLabels: Record<MemoLinkTarget, string> = {
+  memo: "メモ",
+  calendar: "カレンダー",
+  todo: "Todo",
+  gikai_question: "議会準備・一般質問",
+  gikai_inspection: "議会準備・視察報告書",
+  gikai_expense: "議会準備・政務活動費用収支報告書",
+  consultation: "住民相談",
+};
+
+/** メモ一覧・検索結果等、狭いスペースに出す短いラベル。 */
+export const memoLinkTargetShortLabels: Record<MemoLinkTarget, string> = {
+  memo: "メモ",
+  calendar: "予定",
+  todo: "やること",
+  gikai_question: "質問ネタ",
+  gikai_inspection: "視察メモ",
+  gikai_expense: "経費",
+  consultation: "住民の記録",
+};
+
+/** 議会準備に紐づく3種類（一般質問・視察報告書・政務活動費用収支報告書）だけを並べた配列。 */
+export const gikaiMemoLinkTargets: MemoLinkTarget[] = ["gikai_question", "gikai_inspection", "gikai_expense"];
+
+export type MemoLinkTopLevelKey = "memo" | "calendar" | "todo" | "gikai" | "consultation";
+
+/**
+ * 紐づけ先を選ぶUIの上位グループ。議会準備の3種類だけ「議会準備」1つに
+ * まとめ、選んだ場合はさらにどれか（複数可）を選ぶ2段階にする（選択肢が
+ * 7つ横に並ぶと一覧性が悪いため）。メモ作成の分類確認画面・メモ編集
+ * ダイアログの両方で使う。
+ */
+export const memoLinkTopLevelGroups: { key: MemoLinkTopLevelKey; label: string }[] = [
+  { key: "memo", label: "メモ" },
+  { key: "calendar", label: "カレンダー" },
+  { key: "todo", label: "Todo" },
+  { key: "gikai", label: "議会準備" },
+  { key: "consultation", label: "住民相談" },
+];
+
+export function isGikaiMemoLinkTarget(target: MemoLinkTarget): boolean {
+  return gikaiMemoLinkTargets.includes(target);
+}
+
+/** targetsの中に議会準備の3種類のどれかが含まれるか。 */
+export function hasGikaiMemoLinkTarget(targets: MemoLinkTarget[] | undefined): boolean {
+  return !!targets?.some((t) => isGikaiMemoLinkTarget(t));
+}
+
+/**
+ * 「メモ」だけが選ばれている状態（＝紐づけ先なしと同じ意味）を、常に
+ * undefinedへ揃える。以前はこの正規化が呼び出し元ごとにバラバラで
+ * （音声・写真の分類確認画面は`["memo"]`のまま保存、編集ダイアログは
+ * `undefined`に変換してから保存）、同じ「ただのメモ」が2通りの形で
+ * 保存されていた。store側の保存経路（addMemo/updateMemo）でこれを通し、
+ * 呼び出し元は正規化を意識しなくてよいようにする。
+ */
+export function normalizeMemoLinkTargets(
+  targets: MemoLinkTarget[] | null | undefined
+): MemoLinkTarget[] | undefined {
+  if (!targets || targets.length === 0) return undefined;
+  if (targets.length === 1 && targets[0] === "memo") return undefined;
+  return targets;
 }
 
 /**
  * メモ。日付に紐付く短い覚え書き。
  *
- * 「記録」（RecordModel）とは分ける。あちらは音声・写真から起こしてAIが
- * 相談／質問ネタ等へ分類する入口で、こちらは議員が自分の言葉で書いて
- * あとから読み返すだけのもの。混ぜると、ただ書き留めたい一行が
- * カテゴリ選択と対応状況を持つ相談記録として一覧に並んでしまう。
+ * 「文字で書く」「音声で記録」「写真で記録」のどれで作っても、最後に
+ * 同じ分類確認画面で「どこに紐づけるか」（linkTargets）を選ぶ（複数選択可。
+ * 以前は「記録」という別モデルだったが、「記録」画面を廃止しメモへ統合した）。
+ *
+ * 住民相談は「linkTargetsに"consultation"を含むメモ」として扱う。relatedPersonIdで
+ * 相手の人物にも紐付けられ、consultationStatusで対応状況を持つ
+ * （/council-prep/consultations「住民相談を管理」で追う）。
+ * linkTargetsに"calendar"／"todo"を含むメモは、保存と同時に対応するカレンダー予定・
+ * ToDoも自動で作る。議会準備の3種類は、各ウィザードの「メモから選ぶ」
+ * ステップで拾える材料として保存されるだけで、自動で文書化はしない。
  *
  * date は「その日のこと」を表す日付（YYYY-MM-DD）。時刻を持たないので
  * カレンダーのタイムスケジュールには載せず、日付ごとの帯に出す。
@@ -108,6 +239,16 @@ export interface MemoModel {
   date: string;
   createdAt: string;
   updatedAt?: string;
+  /** どこに紐づけるか（複数可）。未設定（省略）・空配列は「メモ」のみと同じ扱い。 */
+  linkTargets?: MemoLinkTarget[];
+  /** AIが提案したlinkTargetsの確信度（0〜1）。分類確認画面を経由したメモだけが持つ。 */
+  aiConfidence?: number;
+  /** 「写真で記録」で撮影した画像（data URL）。 */
+  photoUrl?: string;
+  /** 住民相談の相手。人物詳細の「関連する相談」に出る。 */
+  relatedPersonId?: string;
+  /** linkTargetsに"consultation"を含む場合の対応状況。 */
+  consultationStatus?: ConsultationStatus;
 }
 
 /** メモの1行目。一覧の見出しに使う（空行は飛ばす）。 */
@@ -181,38 +322,6 @@ export interface ExpenseModel {
   photoUrl?: string;
 }
 
-export type ConsultationStatus = "none" | "in_progress" | "waiting" | "done";
-export type RecordCategory =
-  | "consultation"
-  | "person"
-  | "question"
-  | "expense"
-  | "todo"
-  | "schedule";
-
-export const recordCategoryLabels: Record<RecordCategory, string> = {
-  consultation: "相談メモ",
-  person: "人の記録",
-  question: "質問ネタ",
-  expense: "経費",
-  todo: "やること",
-  schedule: "予定",
-};
-
-export interface RecordModel {
-  id: string;
-  userId: string;
-  content: string;
-  categories: RecordCategory[];
-  aiConfidence?: number;
-  tags: string[];
-  consultationStatus: ConsultationStatus;
-  relatedPersonId?: string;
-  createdAt: string;
-  /** 「写真を撮る」記録フローで撮影した画像（data URL）。 */
-  photoUrl?: string;
-}
-
 /**
  * 町民（戸別訪問の対象）。
  *
@@ -256,6 +365,8 @@ export interface ResidentModel {
   id: string;
   userId: string;
   name: string;
+  /** ふりがな（任意）。あいうえお順（五十音順）での並べ替えに使う。 */
+  nameKana?: string;
   address?: string;
   /** 住所から求めた緯度経度。取得できなかった場合は地図に出さない。 */
   latitude?: number;
@@ -277,6 +388,22 @@ export interface UserProfileModel {
   briefingEnabled: boolean;
   notifyReminder: boolean;
   notifyTodoDue: boolean;
+  /**
+   * 何日前から「迫っている」として扱うかの既定値（ToDo個別にnotifyDaysBeforeを
+   * 設定していない場合に使う）。ToDoは日付のみで時刻を持たない（期限日の終わり
+   * 23:59:59を締切時刻とみなす）ため、分単位ではなく日単位で持つ。
+   */
+  todoDueNotifyDays: number;
+  /**
+   * todoDueNotifyDaysが0（当日）の場合の「何分前」の既定値。当日は日単位では
+   * 粒度が粗すぎるため、この場合だけ分単位で選べるようにする
+   * （ToDo個別にnotifyMinutesBeforeを設定していない場合に使う）。
+   */
+  todoDueNotifyMinutesOnDay: number;
+  /** 予定（カレンダー）の開始が近づいたら知らせるか。 */
+  notifySchedule: boolean;
+  /** 何分前から「まもなく開始」として扱うか。 */
+  scheduleNotifyMinutes: number;
   notifyNekko: boolean;
   reminderDays: number;
   /** パスワード変更画面の「最終更新」表示用。実際の認証機能は持たないプロトタイプのための表示専用フィールド。 */
@@ -316,6 +443,8 @@ export interface UserProfileModel {
   birthday?: string;
   /** 性別。任意項目で、未設定と「無回答」は区別する（聞かれていない／答えないの違い）。 */
   gender?: Gender;
+  /** 町民管理（/residents）で何分操作が無いとPINロックし直すか。 */
+  residentsLockMinutes: number;
 }
 
 export const genders = ["male", "female", "other", "undisclosed"] as const;
@@ -337,8 +466,13 @@ export const defaultProfile: UserProfileModel = {
   briefingEnabled: true,
   notifyReminder: true,
   notifyTodoDue: true,
+  todoDueNotifyDays: 1,
+  todoDueNotifyMinutesOnDay: 10,
+  notifySchedule: true,
+  scheduleNotifyMinutes: 10,
   notifyNekko: true,
   reminderDays: 30,
+  residentsLockMinutes: 2,
 };
 
 export function fullNameWithHonorific(profile: UserProfileModel): string {
@@ -371,18 +505,6 @@ export interface PostDraftModel {
   createdAt: string;
 }
 
-export const benchmarkPlatforms = ["Facebook", "Instagram", "X", "LINE公式"] as const;
-export type BenchmarkPlatform = (typeof benchmarkPlatforms)[number];
-
-export interface BenchmarkAccountModel {
-  id: string;
-  userId: string;
-  name: string;
-  platform: string;
-  handle?: string;
-  note?: string;
-}
-
 export const gikaiTemplateTypes = {
   tsukoku_sho: "質問通告書",
   shisatsu_hokoku: "視察報告書",
@@ -398,6 +520,40 @@ export interface GikaiTemplateModel {
   templateName: string;
   councilName?: string;
   body: string;
+  createdAt: string;
+}
+
+/**
+ * 成果物（一般質問・視察報告書・政務活動費収支報告書の完成版）。
+ *
+ * GikaiTemplateModel（テンプレート）とは別物。テンプレートは使い回す「書式」で
+ * 空の状態のまま保存されるのに対し、こちらは各ウィザードで実際に作り上げた
+ * 「その時の完成文書」そのもの。以前はウィザードを終えるとコピー・印刷した
+ * 分しか手元に残らず、あとから見返す手段が無かったため新設した。
+ */
+/**
+ * 成果物に添付するファイル。
+ *
+ * 写真はチャット・記録・経費と同じく縮小したdata URLで実際に保存するが、
+ * PDFはファイルサイズが大きく圧縮もできないため、localStorage（5MB上限）を
+ * すぐに圧迫してしまう。そのためPDFはファイル名だけのカードとして持ち、
+ * 中身は保存しない（components/chat/AttachmentPickerの動画・ファイルと同じ判断）。
+ */
+export interface DeliverableAttachment {
+  id: string;
+  kind: "photo" | "pdf";
+  name: string;
+  /** 写真のみ。縮小済みのdata URL。 */
+  dataUrl?: string;
+}
+
+export interface DeliverableModel {
+  id: string;
+  userId: string;
+  type: GikaiTemplateType;
+  title: string;
+  body: string;
+  attachments?: DeliverableAttachment[];
   createdAt: string;
 }
 
@@ -433,6 +589,8 @@ export interface CommunityGroupModel {
   createdAt: string;
 }
 
+export type ChatAttachmentKind = "video" | "file";
+
 export interface CommunityChatMessageModel {
   id: string;
   groupId: string;
@@ -440,6 +598,26 @@ export interface CommunityChatMessageModel {
   isMe: boolean;
   content: string;
   createdAt: string;
+  /** スタンプ送信で作られたメッセージかどうか。trueの場合contentは絵文字1文字で、吹き出し無しで大きく表示する。 */
+  isStamp?: boolean;
+  /** 写真添付（data URL）。実際に選んだ画像を縮小して保存する。 */
+  photoUrl?: string;
+  /**
+   * 動画・ファイルの添付。localStorageの容量制約から実データは保存せず、
+   * ファイル名だけを持つカードとして表示する（モック）。
+   */
+  attachmentName?: string;
+  attachmentKind?: ChatAttachmentKind;
+  /**
+   * ピン留めの範囲。未設定はピン留めなし。
+   * "me"：自分の画面にだけ表示するピン留め。"everyone"：会のメンバー全員の画面に表示するピン留め。
+   * 参加者なら誰でもどちらの範囲でもピン留めできる（役職による制限は無い）。
+   *
+   * 実際のSupabase移行後は、このメッセージ自体の行に持たせると他メンバーからも
+   * 見えてしまうため、"me"側は本来ユーザーごとの別テーブルに分けるべきだが、
+   * モックは1端末1ユーザー前提のため、ここでは簡略化して同じ行に持たせている。
+   */
+  pinScope?: "me" | "everyone";
 }
 
 export type ChatRole = "user" | "assistant";

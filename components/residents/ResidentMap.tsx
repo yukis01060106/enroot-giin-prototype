@@ -32,6 +32,12 @@ interface Props {
    * 登録済みのピンとは別の見た目にして「まだ登録されていない点」だと分かるようにする。
    */
   draftLocation?: { latitude: number; longitude: number } | null;
+  /**
+   * この座標へ地図を寄せる（検索結果を選んだとき・町民詳細の住所をタップしたとき）。
+   * 同じ町民を続けて選んでも寄せ直せるよう、呼び出しごとに変わる nonce を持たせる
+   * （座標だけを依存にすると、同じ場所への2回目の要求が「変化なし」とみなされ無視される）。
+   */
+  focusRequest?: { latitude: number; longitude: number; nonce: number } | null;
   className?: string;
 }
 
@@ -64,7 +70,14 @@ function geoErrorMessage(error: GeolocationPositionError): string {
   return "現在地を取得できませんでした。しばらくしてからもう一度お試しください";
 }
 
-export function ResidentMap({ residents, onSelect, onPickLocation, draftLocation, className }: Props) {
+export function ResidentMap({
+  residents,
+  onSelect,
+  onPickLocation,
+  draftLocation,
+  focusRequest,
+  className,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerLayerRef = useRef<LayerGroup | null>(null);
@@ -424,6 +437,33 @@ export function ResidentMap({ residents, onSelect, onPickLocation, draftLocation
       { enableHighAccuracy: true, timeout: 15_000 }
     );
   }
+
+  /*
+   * 検索結果を選んだとき・町民詳細の住所をタップしたときに、その座標へ寄せる。
+   * 現在地ボタンと同じく、議員が押した操作なのでアニメーションはそのまま出す
+   * （初回の自動位置合わせだけがLeafletのズーム中判定を避けるため animate:false）。
+   */
+  const focusNonce = focusRequest?.nonce;
+  useEffect(() => {
+    if (!focusRequest) return;
+    const map = mapRef.current;
+    // mapReadyより前にfocusRequestが来ることがある（詳細ダイアログから地図表示へ
+    // 切り替えた直後は、地図生成の非同期importがまだ終わっていないため）。
+    // そのときはmapReadyがtrueになったタイミングでこのeffectがもう一度走る。
+    if (!map) return;
+    /*
+     * ピンの範囲合わせeffect（下記）は import 待ちの非同期処理なので、初回マウントが
+     * これと重なると、あちらの「全ピンが入る範囲へ寄せる」が後から効いてこちらの
+     * 位置を上書きしかねない。refは参照するたびに最新値を読むので、ここで先に
+     * fittedRef を立てておけば、後から解決するあちらの処理は自分で引っ込む。
+     */
+    fittedRef.current = true;
+    map.setView(
+      [focusRequest.latitude, focusRequest.longitude],
+      Math.max(map.getZoom(), LOCATE_ZOOM)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusNonce, mapReady]);
 
   /*
    * isolate（isolation:isolate）で地図を独立した重なり順の中に閉じ込める。

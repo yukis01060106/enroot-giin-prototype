@@ -3,7 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Plus, Circle, CheckCircle2, PartyPopper, ListTodo, ChevronRight } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import {
+  useAppStore,
+  TODO_NOTIFY_DAYS_OPTIONS,
+  TODO_NOTIFY_MINUTES_ON_DAY_OPTIONS,
+  todoNotifyDaysLabel,
+} from "@/store/appStore";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatMD, toYmd } from "@/lib/formatDate";
@@ -246,6 +251,10 @@ function TodoFormDialog({
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState<TodoPriority>("medium");
+  /** "" は「設定画面の既定値に従う」。それ以外は0〜7の文字列（TODO_NOTIFY_DAYS_OPTIONS）。 */
+  const [notifyDaysBefore, setNotifyDaysBefore] = useState("");
+  /** notifyDaysBeforeが"0"（当日）のときだけ使う、何分前の上書き。""は既定値に従う。 */
+  const [notifyMinutesBefore, setNotifyMinutesBefore] = useState("");
 
   // ダイアログが閉→開に切り替わった瞬間だけ、追加なら空・編集なら現在値で
   // フォームを初期化する（レンダー中にstateを更新する「前回値との比較」パターン。
@@ -259,6 +268,12 @@ function TodoFormDialog({
       setDescription(editingTodo?.description ?? "");
       setDueDate(editingTodo?.dueDate ? toYmd(new Date(editingTodo.dueDate)) : "");
       setPriority(editingTodo?.priority ?? "medium");
+      setNotifyDaysBefore(
+        editingTodo?.notifyDaysBefore !== undefined ? String(editingTodo.notifyDaysBefore) : ""
+      );
+      setNotifyMinutesBefore(
+        editingTodo?.notifyMinutesBefore !== undefined ? String(editingTodo.notifyMinutesBefore) : ""
+      );
     }
   }
 
@@ -267,15 +282,27 @@ function TodoFormDialog({
     const dueDateIso = dueDate ? new Date(dueDate).toISOString() : undefined;
     // 内容は任意。空欄で保存したら「書かれていない」状態に戻す（空文字を残さない）。
     const body = description.trim() || null;
+    const notifyDaysBeforeValue = notifyDaysBefore === "" ? undefined : Number(notifyDaysBefore);
+    const notifyMinutesBeforeValue =
+      notifyDaysBeforeValue === 0 && notifyMinutesBefore !== "" ? Number(notifyMinutesBefore) : undefined;
     if (editingTodo) {
       updateTodo(editingTodo.id, {
         title: title.trim(),
         description: body,
         dueDate: dueDateIso ?? null,
         priority,
+        notifyDaysBefore: notifyDaysBeforeValue ?? null,
+        notifyMinutesBefore: notifyMinutesBeforeValue ?? null,
       });
     } else {
-      addTodo({ title: title.trim(), description: body ?? undefined, dueDate: dueDateIso, priority });
+      addTodo({
+        title: title.trim(),
+        description: body ?? undefined,
+        dueDate: dueDateIso,
+        priority,
+        notifyDaysBefore: notifyDaysBeforeValue,
+        notifyMinutesBefore: notifyMinutesBeforeValue,
+      });
     }
     onOpenChange(false);
   }
@@ -363,6 +390,42 @@ function TodoFormDialog({
           </button>
         )}
       </div>
+      {dueDate && (
+        <label>
+          <span className="mb-1 block text-sm font-semibold text-text-secondary">
+            通知するタイミング（このToDoだけ）
+          </span>
+          <select
+            value={notifyDaysBefore}
+            onChange={(e) => setNotifyDaysBefore(e.target.value)}
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
+          >
+            <option value="">設定の既定値に従う</option>
+            {TODO_NOTIFY_DAYS_OPTIONS.map((d) => (
+              <option key={d} value={d}>
+                {todoNotifyDaysLabel(d)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {dueDate && notifyDaysBefore === "0" && (
+        <label>
+          <span className="mb-1 block text-sm font-semibold text-text-secondary">当日、何分前に通知するか</span>
+          <select
+            value={notifyMinutesBefore}
+            onChange={(e) => setNotifyMinutesBefore(e.target.value)}
+            className="h-tap-target w-full rounded-input border border-line-strong bg-white px-3"
+          >
+            <option value="">設定の既定値に従う</option>
+            {TODO_NOTIFY_MINUTES_ON_DAY_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {m}分前
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div>
         <p className="mb-1.5 text-sm font-semibold text-text-secondary">優先度</p>
         <div className="flex gap-2">
